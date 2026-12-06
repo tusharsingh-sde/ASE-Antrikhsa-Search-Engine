@@ -1,0 +1,39 @@
+{
+  "seed": 42,
+  "train_scenes": [
+    "ROIs1868_summer_s59",
+    "ROIs1970_fall_s11",
+    "ROIs1970_fall_s113",
+    "ROIs1970_fall_s114",
+    "ROIs1970_fall_s115",
+    "ROIs1970_fall_s121",
+    "ROIs1970_fall_s124",
+    "ROIs1970_fall_s13",
+    "ROIs1970_fall_s133",
+    "ROIs1970_fall_s140",
+    "ROIs1970_fall_s143",
+    "ROIs1970_fall_s144",
+    "ROIs1970_fall_s19",
+    "ROIs1970_fall_s2",
+    "ROIs1970_fall_s26",
+    "ROIs1970_fall_s27",
+    "ROIs1970_fall_s29",
+    "ROIs1970_fall_s32",
+    "ROIs1970_fall_s43",
+    "ROIs1970_fall_s47",
+    "ROIs1970_fall_s50",
+    "ROIs1970_fall_s52",
+    "ROIs1970_fall_s53",
+    "ROIs1970_fall_s56",
+    "ROIs1970_fall_s73",
+    "ROIs1970_fall_s8"
+  ],
+  "val_scenes": [
+    "ROIs1970_fall_s145",
+    "ROIs1970_fall_s67",
+    "ROIs1970_fall_s71",
+    "ROIs1970_fall_s72"
+  ],
+  "train_count": 12641,
+  "val_count": 3358
+}
