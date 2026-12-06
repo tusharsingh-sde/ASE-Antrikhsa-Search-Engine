@@ -1,5 +1,6 @@
 # Byte-compiled / optimized / DLL files
 __pycache__/
+*.pyc
 *.py[cod]
 *$py.class
 
@@ -37,6 +38,10 @@ venv.bak/
 # Large Model Weights & Embeddings / Datasets
 models/
 dataset/
+database_vectors.npy
+database_names.npy
+data/*.npy
+data/metadata.json
 *.npy
 *.npz
 *.pt
@@ -69,6 +74,7 @@ desktop.ini
 
 # Logs & temporary files
 *.log
+temp_query.jpg
 scratch/
 tmp/
 temp/
