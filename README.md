@@ -1,325 +1,226 @@
-<p align="center">
-  <h1 align="center">◉ Antriksha Search Engine (ASE)</h1>
-  <p align="center">
-    <strong>Cross-Modal Satellite Image Retrieval powered by RemoteCLIP &amp; FAISS</strong>
-  </p>
-  <p align="center">
-    <a href="#features">Features</a> •
-    <a href="#architecture">Architecture</a> •
-    <a href="#demo">Demo</a> •
-    <a href="#getting-started">Getting Started</a> •
-    <a href="#dataset">Dataset</a> •
-    <a href="#usage">Usage</a> •
-    <a href="#project-structure">Project Structure</a> •
-    <a href="#tech-stack">Tech Stack</a> •
-    <a href="#author">Author</a>
-  </p>
-</p>
+# Antriksha Search Engine (ASE) — v2
+
+**Dual-Space Cross-Modal Satellite Image Retrieval Engine (`SAR ↔ Optical` & `Text → Optical`)**
+
+ASE is a FastAPI + FAISS retrieval engine built on 15,999 paired Synthetic Aperture Radar (SAR) and Optical satellite patches (31,998 images) from SEN12MS. It decouples high-level semantic search from fine-grained cross-sensor matching using two dedicated L2-normalized 512-D vector spaces:
+
+1. **Semantic Space (`Text → Optical`)** — Frozen **RemoteCLIP (ViT-B/32)** vision-language embeddings indexed in exact `FAISS IndexFlatIP`.
+2. **Structural Space (`SAR ↔ Optical`)** — A **Symmetric Dual ConvNeXt-Tiny** encoder (`256×256` native resolution) trained with Symmetric InfoNCE contrastive loss to align radar backscatter geometry with optical imagery.
 
 ---
 
-## Overview
+## Why Dual-Space? (Engineering Motivation)
 
-**Antriksha Search Engine (ASE)** is a cross-modal satellite image retrieval system that lets you search a gallery of **16,000+ SAR and Optical satellite images** using either **natural-language text** or an **uploaded image**.
+Evaluating zero-shot RemoteCLIP (ViT-B/32) on exact SEN12MS pairs exposed two failure modes that cannot be solved by simple prompt engineering or index bifurcation alone:
 
-It uses **RemoteCLIP** (ViT-B/32) — a domain-specific vision-language model fine-tuned for remote sensing — to encode queries and gallery images into a shared 512-dimensional embedding space. At query time, **FAISS** performs sub-millisecond nearest-neighbor lookups across the indexed gallery, and a **bifurcated routing layer** ensures true cross-modal retrieval (SAR → Optical or Optical → SAR).
+1. **Severe Modality Gap:** Zero-shot `SAR → OPT` retrieval achieved **0.09% R@1** on unseen validation scenes—near random chance—with wrong top-1 matches scoring higher cosine similarity (`0.697`) than true pairs (`0.583`).
+2. **Optical Target Semantic Collapse:** Training a ConvNeXt-Tiny SAR encoder against frozen RemoteCLIP optical embeddings improved R@1 by ~18x (`1.61%`), but plateaued because ViT-B/32's coarse `32×32` patches collapse visually distinct terrain tiles (e.g., different road/field layouts within the same region) into nearly identical semantic vectors.
 
-The entire application is served through a polished, dark-themed **Streamlit** dashboard.
-
----
-
-## Features
-
-| Capability | Description |
-|---|---|
-| 🔤 **Text → Image** | Describe a scene in natural language and retrieve the most relevant satellite images |
-| 🖼️ **Image → Image** | Upload a SAR or Optical image and find cross-modal or same-modal matches |
-| ⚡ **Real-Time Search** | Sub-100 ms retrieval latency using FAISS IndexFlatL2 (exact nearest neighbor) |
-| 🛰️ **Bifurcated Routing** | Separate FAISS indexes for SAR and Optical modalities to eliminate modality collapse |
-| 📊 **CSV Export** | Download search results as a structured mission report |
-| 🎨 **Premium Dark UI** | Linear/Vercel-inspired dark theme with Inter + JetBrains Mono typography |
+Decoupling the system preserves RemoteCLIP's strong vision-language alignment for natural-language queries while letting a dedicated symmetric ConvNeXt-Tiny pair learn fine-grained structural correspondence between SAR and Optical sensors.
 
 ---
 
-## Architecture
+## System Architecture
 
-```
-┌──────────────────────────────────────────────────────────────┐
-│                        User Interface                        │
-│                   (Streamlit — app.py)                        │
-│                                                              │
-│   ┌─────────────────┐        ┌─────────────────────────┐     │
-│   │  Text Query      │        │  Image Upload            │    │
-│   └────────┬─────────┘        └────────────┬─────────────┘    │
-│            │                               │                  │
-│            ▼                               ▼                  │
-│   ┌────────────────────────────────────────────────────┐      │
-│   │         RemoteCLIP ViT-B/32 Encoder                │      │
-│   │          (extractor.py — 512-D vectors)             │      │
-│   └────────────────────┬───────────────────────────────┘      │
-│                        │                                      │
-│            ┌───────────┴──────────┐                           │
-│            ▼                      ▼                           │
-│   ┌─────────────────┐   ┌─────────────────┐                  │
-│   │  FAISS Index     │   │  FAISS Index     │                 │
-│   │  (SAR vectors)   │   │  (OPT vectors)   │                │
-│   └────────┬─────────┘   └────────┬─────────┘                │
-│            │                      │                           │
-│            └───────────┬──────────┘                           │
-│                        ▼                                      │
-│               Top-K Results + Metadata                        │
-└──────────────────────────────────────────────────────────────┘
+```text
+                             ┌──────────────────────────────────────────┐
+                             │         FastAPI Service (ASGI)           │
+                             │      backend/app/main.py (lifespan)      │
+                             └────────────────────┬─────────────────────┘
+                                                  │
+                     ┌────────────────────────────┴────────────────────────────┐
+                     ▼                                                         ▼
+       POST /api/search/text                                   POST /api/search/image & /sample
+       ┌──────────────────────────┐                            ┌──────────────────────────────┐
+       │   RemoteCLIP ViT-B/32    │                            │   Symmetric Dual ConvNeXt    │
+       │   (Text Encoder, 512-D)  │                            │  (SAR / OPT Branches, 512-D) │
+       └─────────────┬────────────┘                            └──────────────┬───────────────┘
+                     │ L2-Normalized                                          │ L2-Normalized
+                     ▼                                                        ▼
+       ┌──────────────────────────┐                            ┌──────────────────────────────┐
+       │  FAISS IndexFlatIP (OPT) │                            │  FAISS IndexFlatIP (SAR/OPT) │
+       │   15,999 Optical Vectors │                            │   15,999 Paired SAR & OPT    │
+       └─────────────┬────────────┘                            └──────────────┬───────────────┘
+                     └────────────────────────────┬────────────────────────────┘
+                                                  ▼
+                      Metadata Filtering (ROI / Season / Split) + Ground-Truth Rank
+                                    + Static Gallery (/gallery/*.png)
 ```
 
 ---
 
-## Demo
+## Evaluation & Benchmarks
 
-### Text → Image Search
-> **Query:** *"dense urban area with high-rise buildings near a coastline"*
+### Leakage-Free Split Protocol
+Random patch-level splits leak spatial context across adjacent tiles from the same satellite sweep. All models were evaluated using a strict **scene-disjoint split** across the 30 `(ROI, Season, Scene)` groups in the dataset:
 
-The engine tokenizes the query via RemoteCLIP's text encoder, projects it into the 512-D space, and returns the top-5 closest satellite images across both SAR and Optical modalities.
+| Split | Scenes | Paired Patches | Images | Share |
+|---|---:|---:|---:|---:|
+| **Train** | 26 scenes | 12,641 | 25,282 | 79.0% |
+| **Validation (Unseen)** | 4 scenes (`s145`, `s67`, `s71`, `s72`) | 3,358 | 6,716 | 21.0% |
+| **Total** | **30 scenes** | **15,999** | **31,998** | **100%** |
 
-### Image → Image Search (Cross-Modal)
-> **Upload:** A SAR image → **Returns:** Matching Optical images (and vice-versa)
+### Cross-Modal Ablation Progression (3,358 Unseen Validation Pairs)
 
-The bifurcated routing layer automatically detects the query modality from the filename and restricts results to the **opposite** sensor type for true cross-modal retrieval.
+All metrics are exact nearest-neighbor cosine retrieval (`IndexFlatIP`) on the locked unseen validation split (`data/splits.json`):
 
----
+| Stage / Model | Direction | R@1 | R@5 | R@10 | R@50 | MRR@50 | True / Top-1 Sim |
+|---|---|---:|---:|---:|---:|---:|---:|
+| **Zero-Shot RemoteCLIP (ViT-B/32)** | `SAR → OPT` | 0.09% | 0.51% | 0.74% | 3.48% | 0.0038 | 0.583 / 0.697 |
+| **Step 2A: Frozen-Space Residual MLP Adapter** | `SAR → OPT` | 0.54% | 2.44% | 3.93% | 11.88% | 0.0171 | 0.255 / 0.395 |
+| **Step 2B: ConvNeXt-Tiny → Frozen RemoteCLIP** | `SAR → OPT` | 1.61% | 4.05% | 5.78% | 16.50% | 0.0316 | 0.234 / 0.333 |
+| **Step 2C: Symmetric Dual ConvNeXt-Tiny** *(Ep 16)* | `SAR → OPT` | **2.14%** | **6.94%** | **11.35%** | **25.49%** | **0.0505** | **0.853 / 0.916** |
+| **Step 2C: Symmetric Dual ConvNeXt-Tiny** *(Ep 16)* | `OPT → SAR` | **2.17%** | **6.67%** | **10.51%** | **25.49%** | **0.0490** | **0.853 / 0.917** |
 
-## Getting Started
+> **Key Results:** **~24x R@1**, **~15x R@10**, and **~13x MRR@50** improvement over zero-shot RemoteCLIP on completely unseen geographic scenes, with full epoch telemetry stored in `data/benchmark_step2c.json`.
 
-### Prerequisites
-
-- **Python 3.9+** (tested on 3.10/3.11)
-- **Git**
-- **pip** (comes with Python)
-- ~2 GB disk space for the model weights + dataset
-
-### 1. Clone the Repository
-
-```bash
-git clone https://github.com/tusharsingh-sde/ASE-Antrikhsa-Search-Engine.git
-cd ASE-Antrikhsa-Search-Engine
-```
-
-### 2. Create & Activate a Virtual Environment
-
-```bash
-python -m venv .venv
-```
-
-**Windows (PowerShell):**
-```powershell
-.\.venv\Scripts\Activate.ps1
-```
-
-**Linux / macOS:**
-```bash
-source .venv/bin/activate
-```
-
-### 3. Install Dependencies
-
-```bash
-pip install -r requirements.txt
-```
-
-> **Note:** This installs `torch`, `torchvision`, `clip` (from OpenAI), `faiss-cpu`, `streamlit`, `numpy`, `pandas`, and `Pillow`. If you have a CUDA-enabled GPU, you may replace `faiss-cpu` with `faiss-gpu` for hardware-accelerated search.
-
-### 4. Download the RemoteCLIP Model Weights
-
-The application requires **RemoteCLIP ViT-B/32** weights placed at `models/RemoteCLIP-ViT-B-32.pt`.
-
-1. Download the weights from the official [RemoteCLIP repository](https://github.com/ChenDelong1999/RemoteCLIP).
-2. Place the `.pt` file inside the `models/` directory:
-   ```
-   models/
-   └── RemoteCLIP-ViT-B-32.pt
-   ```
-
-### 5. Download the Dataset
-
-See the [Dataset](#dataset) section below.
+### Training Details (Step 2C)
+* **Backbone:** `convnext_tiny.fb_in22k_ft_in1k` (separate SAR and Optical branches, stochastic depth `0.2`, gradient checkpointing, 512-D normalized projection heads)
+* **Loss:** Symmetric InfoNCE with learnable CLIP-style logit scale
+* **Regularization:** Synchronized D4 dihedral augmentations (H/V flips, 90° rotations, identical-coordinate `RandomResizedCrop 0.75–1.0`) + independent SAR multiplicative speckle / brightness jitter and Optical color jitter
+* **Optimization:** AdamW (`backbone_lr=1e-4`, `head_lr=1e-3`, `weight_decay=2e-2`), cosine schedule with 2-epoch warmup, FP16 AMP on Tesla T4
 
 ---
 
-## Dataset
+## API Reference
 
-The dataset is **not included in this repository** due to its large size. It is hosted on **Google Drive** as a ZIP archive.
+Interactive OpenAPI / Swagger docs are served automatically at `GET /docs`.
 
-### Contents of the ZIP
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/api/health` | Runtime device, engine readiness flags, and gallery mount status |
+| `GET` | `/api/stats` | Dataset counts, ROI/season/split distributions, and Step 2C benchmarks |
+| `GET` | `/api/samples` | Fetch random SAR–Optical pairs (`split=val\|train\|all`, `season`, `count`) |
+| `POST` | `/api/search/text` | Natural-language search over Optical imagery (`RemoteCLIP`) with metadata filters |
+| `POST` | `/api/search/image` | Upload a SAR or Optical image for `cross_modal` or `same_modal` retrieval |
+| `POST` | `/api/search/sample` | 1-click search using an indexed `pair_key` with live `ground_truth_rank` calculation |
+| `GET` | `/gallery/{filename}` | Static image serving for SAR/Optical PNG patches |
 
-| Item | Description |
-|---|---|
-| `gallery/` | Folder containing **16,000+ satellite images** (SAR and Optical, `.png` format) |
-| `database_names.npy` | NumPy array of filenames corresponding to each indexed vector |
-| `database_vectors.npy` | NumPy array of pre-computed 512-D RemoteCLIP feature vectors |
+### Observed CPU Latency (Intel Core i5-12500H, Exact IndexFlatIP over 15,999 vectors)
+* **`TEXT → OPT`:** `~146 ms` encode · `~8 ms` FAISS search · **`~154 ms` total**
+* **`SAR → OPT`:** `~168 ms` encode · `~12 ms` FAISS search · **`~180 ms` total**
 
-### Step-by-Step Download Instructions
+### Example Requests
 
-**Step 1 — Download the ZIP file**
-
-Open the following Google Drive link in your browser:
-
-> 📥 **[Download Dataset (Google Drive)](https://drive.google.com/file/d/1nrXonG05ZwLpaSLzCyCR_o5QKN6jChov/view?usp=sharing)**
-
-Click the **Download** button (or the ⬇ icon) to save the ZIP file to your machine.
-
-**Step 2 — Extract into the project root**
-
-Extract the contents of the ZIP file into the **root directory** of this project so that the files are placed as follows:
-
+**Text → Optical Search**
 ```bash
-# Linux / macOS
-unzip <downloaded-file>.zip -d .
-
-# Windows (PowerShell)
-Expand-Archive -Path <downloaded-file>.zip -DestinationPath .
+curl -X POST http://127.0.0.1:8000/api/search/text \
+  -H "Content-Type: application/json" \
+  -d '{
+    "query": "river winding through dense forest",
+    "top_k": 6,
+    "split": "val"
+  }'
 ```
 
-**Step 3 — Verify the folder structure**
-
-After extraction, your project root should look like this:
-
-```
-ASE/
-├── dataset/
-│   └── gallery/          ← 16K+ SAR & Optical images
-├── models/
-│   └── RemoteCLIP-ViT-B-32.pt
-├── database_names.npy    ← from the ZIP
-├── database_vectors.npy  ← from the ZIP
-├── app.py
-├── build_db.py
-├── extractor.py
-├── split.py
-├── requirements.txt
-└── ...
-```
-
-> **Important:** The `gallery/` folder must be placed inside `dataset/` (i.e. `dataset/gallery/`). The `.npy` files go in the project root.
-
----
-
-## Usage
-
-### Run the Application
-
+**1-Click Cross-Modal Sample Search (`SAR → OPT`)**
 ```bash
-streamlit run app.py
-```
-
-The app will launch in your default browser at `http://localhost:8501`.
-
-### Rebuild the Vector Database (Optional)
-
-If you modify the gallery (add/remove images), regenerate the index:
-
-```bash
-python build_db.py
-```
-
-This scans every image in `dataset/gallery/`, computes its 512-D RemoteCLIP embedding, and saves the results to `database_vectors.npy` and `database_names.npy`.
-
-### Prepare a Raw Kaggle Dataset (Optional)
-
-If you downloaded the raw [Paired SAR-Optical Dataset](https://www.kaggle.com/) from Kaggle (where SAR and Optical views are stitched side-by-side in a single image):
-
-1. Update the `raw_folder` path in `split.py` to point to your extracted Kaggle download.
-2. Run:
-   ```bash
-   python split.py
-   ```
-   This splits each stitched image into separate `_SAR.png` and `_OPT.png` files and saves them into `dataset/gallery/`.
-
-### Verify Model Loading
-
-To quickly verify that RemoteCLIP weights load correctly:
-
-```bash
-python test_remote.py
-```
-
-Expected output:
-```
-🚀 Loading RemoteCLIP...
-✅ RemoteCLIP Weights Loaded Successfully!
-🎯 Success! Vector generated with shape: torch.Size([1, 512])
+curl -X POST "http://127.0.0.1:8000/api/search/sample?pair_key=ROIs1970_fall_s1_72_p68&query_modality=SAR&retrieval_mode=cross_modal&top_k=5"
 ```
 
 ---
 
 ## Project Structure
 
+```text
+ASE/
+├── backend/
+│   ├── requirements.txt            # FastAPI, PyTorch, timm, CLIP, FAISS dependencies
+│   └── app/
+│       ├── main.py                 # FastAPI app, lifespan preloading, REST routes
+│       ├── config.py               # Path & CORS environment configuration
+│       ├── schemas.py              # Pydantic v2 request/response contracts
+│       └── services/
+│           ├── encoders.py         # RemoteCLIP + DualConvNeXt-Tiny wrappers
+│           └── engine.py           # Dual-Space FAISS IndexFlatIP & metadata filtering
+├── data/
+│   ├── benchmark_step2c.json       # Full Step 2C epoch-wise unseen validation metrics
+│   ├── splits.json                 # Locked 26-train / 4-val scene split manifest
+│   ├── metadata.json               # (git-ignored) Parsed SEN12MS pair metadata
+│   ├── semantic_opt_*.npy          # (git-ignored) Normalized RemoteCLIP Optical index
+│   └── struct_*.npy                # (git-ignored) Normalized Dual-ConvNeXt SAR/OPT indexes
+├── scripts/
+│   ├── prepare_v2_data.py          # Generates metadata.json & normalized semantic index
+│   ├── eval_baseline.py            # Zero-shot L2 vs Cosine retrieval benchmark script
+│   ├── split.py                    # Splits stitched Kaggle 2:1 SAR|OPT images
+│   └── smoke_test.py               # End-to-end 6-point API & static gallery verification
+├── models/                         # (git-ignored) Model checkpoints
+│   ├── RemoteCLIP-ViT-B-32.pt
+│   └── dual_convnext_best.pt
+└── dataset/
+    └── gallery/                    # (git-ignored) 31,998 SAR & Optical PNG patches
 ```
-ASE-Antrikhsa-Search-Engine/
-│
-├── app.py                  # Main Streamlit application (UI + search logic)
-├── extractor.py            # RemoteCLIP encoder (image & text embeddings)
-├── build_db.py             # Offline indexer — builds the FAISS vector database
-├── split.py                # Dataset prep — splits paired SAR-Optical images
-├── test_remote.py          # Quick sanity check for model loading
-├── project_context.txt     # Detailed project documentation
-│
-├── requirements.txt        # Python dependencies
-├── .gitignore              # Git ignore rules
-│
-├── .streamlit/
-│   └── config.toml         # Streamlit dark theme configuration
-│
-├── models/                 # (git-ignored) Model weights
-│   └── RemoteCLIP-ViT-B-32.pt
-│
-├── dataset/                # (git-ignored) Image gallery
-│   ├── gallery/            #   16K+ SAR & Optical satellite images
-│   └── query/              #   Sample query images
-│
-├── database_vectors.npy    # (git-ignored) Pre-computed 512-D feature vectors
-└── database_names.npy      # (git-ignored) Corresponding image filenames
+
+---
+
+## Local Setup
+
+### Prerequisites
+* Python `3.10`–`3.12` (tested on `3.12.10`)
+* ~2.5 GB disk space for checkpoints, indexes, and image gallery
+
+### 1. Clone & Install Backend Dependencies
+```bash
+git clone https://github.com/tusharsingh-sde/ASE-Antrikhsa-Search-Engine.git
+cd ASE-Antrikhsa-Search-Engine
+pip install -r backend/requirements.txt
+```
+
+### 2. Place Model Weights & Dataset Artifacts
+Large binary artifacts are excluded from Git:
+
+* **RemoteCLIP Weights:** Download `RemoteCLIP-ViT-B-32.pt` from [ChenDelong1999/RemoteCLIP](https://github.com/ChenDelong1999/RemoteCLIP) → place at `models/RemoteCLIP-ViT-B-32.pt`.
+* **Dual ConvNeXt-Tiny Checkpoint:** Place the trained Step 2C checkpoint at `models/dual_convnext_best.pt` and exported structural arrays (`struct_sar_vectors.npy`, `struct_opt_vectors.npy`, `struct_keys.npy`) inside `data/`.
+* **Image Gallery:** Download the [SEN12MS Paired Gallery Archive](https://drive.google.com/file/d/1nrXonG05ZwLpaSLzCyCR_o5QKN6jChov/view?usp=sharing) and extract the PNGs into `dataset/gallery/`.
+
+If starting from raw stitched 2:1 Kaggle images, split them first:
+```bash
+python scripts/split.py
+python scripts/prepare_v2_data.py
+```
+
+### 3. Run the FastAPI Server
+```bash
+uvicorn app.main:app --app-dir backend --reload --port 8000
+```
+
+Expected startup sequence:
+* Semantic RemoteCLIP engine loads `15,999` Optical vectors.
+* Structural Dual-ConvNeXt engine automatically activates if `models/dual_convnext_best.pt` and `data/struct_*.npy` are present (otherwise falls back cleanly to Semantic-only mode).
+
+### 4. Verify with Smoke Test
+```bash
+python scripts/smoke_test.py
 ```
 
 ---
 
-## Tech Stack
+## Environment Configuration
 
-| Component | Technology |
-|---|---|
-| **ML Model** | [RemoteCLIP](https://github.com/ChenDelong1999/RemoteCLIP) (ViT-B/32) |
-| **Framework** | [OpenAI CLIP](https://github.com/openai/CLIP) |
-| **Vector Search** | [FAISS](https://github.com/facebookresearch/faiss) (IndexFlatL2) |
-| **Web UI** | [Streamlit](https://streamlit.io/) |
-| **Deep Learning** | [PyTorch](https://pytorch.org/) |
-| **Data Handling** | NumPy, Pandas, Pillow |
+All backend paths and CORS origins can be overridden via environment variables (`backend/app/config.py`):
 
----
-
-## Contributing
-
-Contributions, issues, and feature requests are welcome!
-
-1. **Fork** the repository.
-2. **Create** a feature branch (`git checkout -b feature/amazing-feature`).
-3. **Commit** your changes (`git commit -m 'Add amazing feature'`).
-4. **Push** to the branch (`git push origin feature/amazing-feature`).
-5. **Open** a Pull Request.
+| Variable | Default | Description |
+|---|---|---|
+| `ASE_ROOT_DIR` | Repository root | Base path for resolving `data/`, `models/`, and `dataset/` |
+| `DATA_DIR` | `<root>/data` | Directory containing `metadata.json` and `.npy` indexes |
+| `MODELS_DIR` | `<root>/models` | Directory containing `.pt` checkpoints |
+| `GALLERY_DIR` | `<root>/dataset/gallery` | Directory mounted at `/gallery` for PNG serving |
+| `ALLOWED_ORIGINS` | `http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173` | Comma-separated CORS allowlist |
 
 ---
 
-## License
+## Roadmap
 
-This project is licensed under the [MIT License](LICENSE).
-
----
-
-## Author
-
-**Tushar Singh**
-
-- 🔗 GitHub: [@tusharsingh-sde](https://github.com/tusharsingh-sde)
+* [x] Scene-disjoint evaluation pipeline & zero-shot RemoteCLIP audit
+* [x] Symmetric Dual ConvNeXt-Tiny training & full 31,998-image structural index export
+* [x] FastAPI dual-space backend with metadata filters, split latency telemetry, and ground-truth rank verification
+* [ ] **Next:** Geospatial Dark UI (React / Next.js + Tailwind) with side-by-side SAR/Optical inspection and 1-click unseen-val demo mode
+* [ ] Containerized deployment (`Dockerfile` + cloud object storage / curated demo gallery)
 
 ---
 
-<p align="center">
-  <sub>Built with ❤️ for the remote sensing community</sub>
-</p>
+## License & Author
+
+Released under the [MIT License](LICENSE).
+
+Built by **Tushar Singh** ([@tusharsingh-sde](https://github.com/tusharsingh-sde)).
