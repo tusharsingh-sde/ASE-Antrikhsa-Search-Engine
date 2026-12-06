@@ -7,7 +7,7 @@ import numpy as np
 
 VEC_PATH = "database_vectors.npy"
 NAME_PATH = "database_names.npy"
-SPLIT_PATH = "splits.json"
+SPLIT_PATH = "data/splits.json"
 OUT_DIR = "data"
 
 FILENAME_RE = re.compile(
