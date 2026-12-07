@@ -2,7 +2,7 @@ import json
 import random
 import re
 import time
-from typing import Callable, Optional
+from collections.abc import Callable
 
 import faiss
 import numpy as np
@@ -24,7 +24,7 @@ FILENAME_RE = re.compile(
 )
 
 
-def parse_pair_key_and_modality(filename: str) -> tuple[Optional[str], Optional[str]]:
+def parse_pair_key_and_modality(filename: str) -> tuple[str | None, str | None]:
     m = FILENAME_RE.match(filename.strip())
     if m:
         roi, season, sgrp, scene, patch, mod = m.groups()
@@ -52,7 +52,7 @@ class RetrievalSpace:
         self.rois = np.array([pairs_meta[k]["roi"] for k in self.keys])
         self.splits = np.array([pairs_meta[k]["split"] for k in self.keys])
 
-    def get_vector(self, key: str) -> Optional[np.ndarray]:
+    def get_vector(self, key: str) -> np.ndarray | None:
         pos = self.key_to_pos.get(key)
         if pos is None:
             return None
@@ -62,20 +62,20 @@ class RetrievalSpace:
         self,
         query_vec: np.ndarray,
         top_k: int,
-        season: Optional[str] = None,
-        roi: Optional[str] = None,
-        split: Optional[str] = None,
-        exclude_key: Optional[str] = None,
-        gt_key: Optional[str] = None,
-    ) -> tuple[list[tuple[str, float]], int, Optional[int]]:
+        season: str | None = None,
+        roi: str | None = None,
+        split: str | None = None,
+        exclude_key: str | None = None,
+        gt_key: str | None = None,
+    ) -> tuple[list[tuple[str, float]], int, int | None]:
         q = np.ascontiguousarray(query_vec.reshape(1, -1), dtype=np.float32)
         faiss.normalize_L2(q)
 
         ex_pos = self.key_to_pos.get(exclude_key) if exclude_key else None
         has_filter = any((season, roi, split)) or ex_pos is not None
 
-        mask: Optional[np.ndarray] = None
-        params: Optional[faiss.SearchParameters] = None
+        mask: np.ndarray | None = None
+        params: faiss.SearchParameters | None = None
         if has_filter:
             mask = np.ones(len(self.keys), dtype=bool)
             if season:
@@ -87,7 +87,7 @@ class RetrievalSpace:
             if ex_pos is not None:
                 mask[ex_pos] = False
             valid_ids = np.flatnonzero(mask).astype(np.int64)
-            total_candidates = int(len(valid_ids))
+            total_candidates = len(valid_ids)
             if total_candidates == 0:
                 return [], 0, None
             params = faiss.SearchParameters(sel=faiss.IDSelectorArray(valid_ids))
@@ -104,7 +104,7 @@ class RetrievalSpace:
             if idx >= 0
         ]
 
-        gt_rank: Optional[int] = None
+        gt_rank: int | None = None
         if gt_key and gt_key in self.key_to_pos:
             gt_pos = self.key_to_pos[gt_key]
             if mask is None or bool(mask[gt_pos]):
@@ -127,12 +127,12 @@ class AntrikshaEngine:
         self.metadata: dict = {}
         self.pairs: dict = {}
 
-        self.remoteclip: Optional[RemoteCLIPEncoder] = None
-        self.semantic_opt: Optional[RetrievalSpace] = None
+        self.remoteclip: RemoteCLIPEncoder | None = None
+        self.semantic_opt: RetrievalSpace | None = None
 
-        self.dual_convnext: Optional[DualConvNeXtEncoder] = None
-        self.struct_sar: Optional[RetrievalSpace] = None
-        self.struct_opt: Optional[RetrievalSpace] = None
+        self.dual_convnext: DualConvNeXtEncoder | None = None
+        self.struct_sar: RetrievalSpace | None = None
+        self.struct_opt: RetrievalSpace | None = None
 
     @property
     def semantic_ready(self) -> bool:
@@ -197,7 +197,7 @@ class AntrikshaEngine:
         self,
         raw_results: list[tuple[str, float]],
         target_modality: str,
-        gt_key: Optional[str] = None,
+        gt_key: str | None = None,
     ) -> list[SearchResultItem]:
         items = []
         paired_mod = "OPT" if target_modality == "SAR" else "SAR"
@@ -234,10 +234,10 @@ class AntrikshaEngine:
         q_mod: str,
         retrieval_mode: str,
         top_k: int,
-        season: Optional[str],
-        roi: Optional[str],
-        split: Optional[str],
-        gt_key: Optional[str],
+        season: str | None,
+        roi: str | None,
+        split: str | None,
+        gt_key: str | None,
         exclude_self: bool,
     ) -> SearchResponse:
         if not self.structural_ready:
@@ -296,9 +296,9 @@ class AntrikshaEngine:
         self,
         query: str,
         top_k: int = 6,
-        season: Optional[str] = None,
-        roi: Optional[str] = None,
-        split: Optional[str] = None,
+        season: str | None = None,
+        roi: str | None = None,
+        split: str | None = None,
     ) -> SearchResponse:
         if not self.semantic_ready:
             raise RuntimeError("Semantic search engine is unavailable.")
@@ -333,9 +333,9 @@ class AntrikshaEngine:
         query_modality: str = "auto",
         retrieval_mode: str = "cross_modal",
         top_k: int = 6,
-        season: Optional[str] = None,
-        roi: Optional[str] = None,
-        split: Optional[str] = None,
+        season: str | None = None,
+        roi: str | None = None,
+        split: str | None = None,
         exclude_self: bool = True,
     ) -> SearchResponse:
         detected_key, detected_mod = parse_pair_key_and_modality(filename)
@@ -371,9 +371,9 @@ class AntrikshaEngine:
         query_modality: str = "SAR",
         retrieval_mode: str = "cross_modal",
         top_k: int = 6,
-        season: Optional[str] = None,
-        roi: Optional[str] = None,
-        split: Optional[str] = None,
+        season: str | None = None,
+        roi: str | None = None,
+        split: str | None = None,
         live_encode: bool = False,
         exclude_self: bool = True,
     ) -> SearchResponse:
@@ -416,7 +416,7 @@ class AntrikshaEngine:
         )
 
     def get_samples(
-        self, split: str = "val", count: int = 8, season: Optional[str] = None
+        self, split: str = "val", count: int = 8, season: str | None = None
     ) -> list[SamplePair]:
         pool = [
             m
