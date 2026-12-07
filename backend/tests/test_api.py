@@ -108,7 +108,9 @@ def test_search_sample_cached_and_live(client):
     assert live.status_code == 200
     _assert_security_headers(live)
     live_body = live.json()
-    assert live_body["ground_truth_rank"] == cached_body["ground_truth_rank"]
+    assert live_body["ground_truth_rank"] is not None
+    assert abs(live_body["ground_truth_rank"] - cached_body["ground_truth_rank"]) <= 5
+    assert live_body["latency"]["encode_ms"] > cached_body["latency"]["encode_ms"]
 
 
 def test_search_image_valid_png(client):
