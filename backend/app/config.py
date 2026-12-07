@@ -1,5 +1,6 @@
 import os
 from pathlib import Path
+from typing import ClassVar
 
 
 class Settings:
@@ -23,7 +24,7 @@ class Settings:
     STRUCT_OPT_VECS: Path = DATA_DIR / "struct_opt_vectors.npy"
     STRUCT_KEYS: Path = DATA_DIR / "struct_keys.npy"
 
-    ALLOWED_ORIGINS: list[str] = [
+    ALLOWED_ORIGINS: ClassVar[list[str]] = [
         o.strip()
         for o in os.getenv(
             "ALLOWED_ORIGINS",
