@@ -198,3 +198,65 @@ def test_cors_unauthorized_origin_not_echoed(client):
     assert allowed.status_code == 200
     assert allowed.headers.get("access-control-allow-origin") == "http://localhost:5173"
     assert allowed.headers.get("access-control-allow-credentials") != "true"
+
+
+def test_filtered_gt_rank_respects_subset_and_bounds(client):
+    unfiltered_val = client.post(
+        "/api/search/sample",
+        params={
+            "pair_key": "ROIs1970_fall_s1_145_p1",
+            "query_modality": "SAR",
+            "retrieval_mode": "cross_modal",
+            "top_k": 3,
+        },
+    )
+    assert unfiltered_val.status_code == 200
+    unfiltered_rank = unfiltered_val.json()["ground_truth_rank"]
+
+    filtered_val = client.post(
+        "/api/search/sample",
+        params={
+            "pair_key": "ROIs1970_fall_s1_145_p1",
+            "query_modality": "SAR",
+            "retrieval_mode": "cross_modal",
+            "top_k": 3,
+            "split": "val",
+        },
+    )
+    assert filtered_val.status_code == 200
+    val_body = filtered_val.json()
+    assert val_body["total_candidates"] == 3358
+    assert 1 <= val_body["ground_truth_rank"] <= val_body["total_candidates"]
+    assert val_body["ground_truth_rank"] <= unfiltered_rank
+    assert all(r["split"] == "val" for r in val_body["results"])
+
+    filtered_summer = client.post(
+        "/api/search/sample",
+        params={
+            "pair_key": "ROIs1868_summer_s1_59_p1000",
+            "query_modality": "SAR",
+            "retrieval_mode": "cross_modal",
+            "top_k": 3,
+            "season": "summer",
+        },
+    )
+    assert filtered_summer.status_code == 200
+    summer_body = filtered_summer.json()
+    assert summer_body["total_candidates"] == 1370
+    assert 1 <= summer_body["ground_truth_rank"] <= summer_body["total_candidates"]
+    assert all(r["season"] == "summer" for r in summer_body["results"])
+
+    excluded = client.post(
+        "/api/search/sample",
+        params={
+            "pair_key": "ROIs1970_fall_s1_145_p1",
+            "query_modality": "SAR",
+            "retrieval_mode": "cross_modal",
+            "top_k": 3,
+            "season": "summer",
+        },
+    )
+    assert excluded.status_code == 200
+    excluded_body = excluded.json()
+    assert excluded_body["total_candidates"] == 1370
+    assert excluded_body["ground_truth_rank"] is None
