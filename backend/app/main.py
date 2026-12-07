@@ -1,7 +1,7 @@
 import asyncio
 import io
 from contextlib import asynccontextmanager
-from typing import Literal, Optional
+from typing import Annotated, Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
@@ -142,7 +142,7 @@ def get_samples(
     request: Request,
     split: Literal["val", "train", "all"] = Query(default="val"),
     count: int = Query(default=8, ge=1, le=24),
-    season: Optional[Literal["summer", "fall"]] = Query(default=None),
+    season: Literal["summer", "fall"] | None = Query(default=None),
 ):
     samples = engine.get_samples(split=split, count=count, season=season)
     return SamplesResponse(split=split, count=len(samples), samples=samples)
@@ -169,13 +169,13 @@ async def search_by_text(request: Request, payload: TextSearchRequest):
 @limiter.limit("30/minute")
 async def search_by_image(
     request: Request,
-    file: UploadFile = File(...),
+    file: Annotated[UploadFile, File(...)],
     query_modality: Literal["auto", "SAR", "OPT"] = Form(default="auto"),
     retrieval_mode: Literal["cross_modal", "same_modal"] = Form(default="cross_modal"),
     top_k: int = Form(default=6, ge=1, le=24),
-    season: Optional[Literal["summer", "fall"]] = Form(default=None),
-    roi: Optional[str] = Form(default=None),
-    split: Optional[Literal["train", "val"]] = Form(default=None),
+    season: Literal["summer", "fall"] | None = Form(default=None),
+    roi: str | None = Form(default=None),
+    split: Literal["train", "val"] | None = Form(default=None),
 ):
     raw_bytes = await _read_upload_bounded(file)
     image = await run_in_threadpool(_decode_image_safe, raw_bytes)
@@ -207,9 +207,9 @@ async def search_by_sample(
     query_modality: Literal["SAR", "OPT"] = Query(default="SAR"),
     retrieval_mode: Literal["cross_modal", "same_modal"] = Query(default="cross_modal"),
     top_k: int = Query(default=6, ge=1, le=24),
-    season: Optional[Literal["summer", "fall"]] = Query(default=None),
-    roi: Optional[str] = Query(default=None),
-    split: Optional[Literal["train", "val"]] = Query(default=None),
+    season: Literal["summer", "fall"] | None = Query(default=None),
+    roi: str | None = Query(default=None),
+    split: Literal["train", "val"] | None = Query(default=None),
     live_encode: bool = Query(default=False),
 ):
     """1-click demo search using an indexed sample (cached vector by default)."""
