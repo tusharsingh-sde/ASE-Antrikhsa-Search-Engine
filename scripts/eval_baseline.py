@@ -1,8 +1,9 @@
 import re
 import time
 from collections import Counter
-import numpy as np
+
 import faiss
+import numpy as np
 
 VEC_PATH = "database_vectors.npy"
 NAME_PATH = "database_names.npy"
@@ -68,7 +69,7 @@ def main():
 
     # 1. Vector Sanity Check
     norms = np.linalg.norm(vectors, axis=1)
-    print(f"\n[1] VECTOR STATS")
+    print("\n[1] VECTOR STATS")
     print(f"  Shape        : {vectors.shape} (dtype: {vectors.dtype})")
     print(f"  NaN / Inf    : {np.isnan(vectors).sum()} / {np.isinf(vectors).sum()}")
     print(f"  L2 Norm      : min={norms.min():.4f}, mean={norms.mean():.4f}, max={norms.max():.4f}")
@@ -102,7 +103,7 @@ def main():
     sar_only = len(sar_map) - len(paired_keys)
     opt_only = len(opt_map) - len(paired_keys)
 
-    print(f"\n[2] METADATA & PAIRING AUDIT")
+    print("\n[2] METADATA & PAIRING AUDIT")
     print(f"  Total entries       : {len(names)}")
     print(f"  Matched SAR-OPT     : {len(paired_keys)} exact pairs ({len(paired_keys)*2} images)")
     print(f"  Unpaired SAR / OPT  : {sar_only} / {opt_only}")
