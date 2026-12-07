@@ -15,8 +15,8 @@ dist/
 downloads/
 eggs/
 .eggs/
-lib/
-lib64/
+/lib/
+/lib64/
 parts/
 sdist/
 var/
@@ -34,6 +34,9 @@ ENV/
 env/
 env.bak/
 venv.bak/
+
+# Node / Frontend
+node_modules/
 
 # Large Model Weights & Embeddings / Datasets
 models/
