@@ -1,12 +1,16 @@
+import asyncio
 import io
 from contextlib import asynccontextmanager
 from typing import Literal, Optional
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
-from PIL import Image
+from PIL import Image, UnidentifiedImageError
+from slowapi import Limiter, _rate_limit_exceeded_handler
+from slowapi.errors import RateLimitExceeded
+from slowapi.util import get_remote_address
 
 from app.config import settings
 from app.schemas import (
@@ -17,6 +21,14 @@ from app.schemas import (
     TextSearchRequest,
 )
 from app.services.engine import engine
+
+MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+UPLOAD_CHUNK_BYTES = 1024 * 1024
+MAX_IMAGE_DIM = 4096
+Image.MAX_IMAGE_PIXELS = 16_000_000
+
+INFERENCE_SEMAPHORE = asyncio.Semaphore(2)
+limiter = Limiter(key_func=get_remote_address)
 
 
 @asynccontextmanager
@@ -32,20 +44,69 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+app.state.limiter = limiter
+app.add_exception_handler(RateLimitExceeded, _rate_limit_exceeded_handler)
+
 app.add_middleware(
     CORSMiddleware,
     allow_origins=settings.ALLOWED_ORIGINS,
-    allow_credentials=True,
-    allow_methods=["*"],
-    allow_headers=["*"],
+    allow_credentials=False,
+    allow_methods=["GET", "POST"],
+    allow_headers=["Content-Type"],
 )
+
+
+@app.middleware("http")
+async def add_security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    return response
+
 
 if settings.GALLERY_DIR.exists():
     app.mount("/gallery", StaticFiles(directory=str(settings.GALLERY_DIR)), name="gallery")
 
 
+async def _read_upload_bounded(
+    file: UploadFile, max_bytes: int = MAX_UPLOAD_BYTES
+) -> bytes:
+    chunks: list[bytes] = []
+    total = 0
+    try:
+        while chunk := await file.read(UPLOAD_CHUNK_BYTES):
+            total += len(chunk)
+            if total > max_bytes:
+                raise HTTPException(
+                    status_code=413, detail="Uploaded image exceeds 5 MB limit."
+                )
+            chunks.append(chunk)
+    finally:
+        await file.close()
+    if total == 0:
+        raise HTTPException(status_code=400, detail="Empty image upload.")
+    return b"".join(chunks)
+
+
+def _decode_image_safe(raw_bytes: bytes) -> Image.Image:
+    try:
+        with Image.open(io.BytesIO(raw_bytes)) as img:
+            if img.width > MAX_IMAGE_DIM or img.height > MAX_IMAGE_DIM:
+                raise HTTPException(
+                    status_code=400,
+                    detail=f"Image dimensions exceed {MAX_IMAGE_DIM}x{MAX_IMAGE_DIM} limit.",
+                )
+            return img.convert("RGB")
+    except HTTPException:
+        raise
+    except (Image.DecompressionBombError, UnidentifiedImageError, OSError, ValueError):
+        raise HTTPException(status_code=400, detail="Invalid or unsupported image file.")
+
+
 @app.get("/api/health", response_model=HealthResponse, tags=["System"])
-def health():
+@limiter.limit("60/minute")
+def health(request: Request):
     return HealthResponse(
         status="ok",
         device=str(engine.device),
@@ -56,8 +117,11 @@ def health():
 
 
 @app.get("/api/stats", response_model=StatsResponse, tags=["System"])
-def stats():
+@limiter.limit("60/minute")
+def stats(request: Request):
     m = engine.metadata
+    if not m:
+        raise HTTPException(status_code=503, detail="Service metadata unavailable.")
     return StatsResponse(
         total_pairs=m["total_pairs"],
         total_images=m["total_images"],
@@ -73,7 +137,9 @@ def stats():
 
 
 @app.get("/api/samples", response_model=SamplesResponse, tags=["Discovery"])
+@limiter.limit("60/minute")
 def get_samples(
+    request: Request,
     split: Literal["val", "train", "all"] = Query(default="val"),
     count: int = Query(default=8, ge=1, le=24),
     season: Optional[Literal["summer", "fall"]] = Query(default=None),
@@ -83,22 +149,26 @@ def get_samples(
 
 
 @app.post("/api/search/text", response_model=SearchResponse, tags=["Search"])
-async def search_by_text(payload: TextSearchRequest):
+@limiter.limit("30/minute")
+async def search_by_text(request: Request, payload: TextSearchRequest):
     try:
-        return await run_in_threadpool(
-            engine.search_text,
-            payload.query,
-            payload.top_k,
-            payload.season,
-            payload.roi,
-            payload.split,
-        )
-    except RuntimeError as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+        async with INFERENCE_SEMAPHORE:
+            return await run_in_threadpool(
+                engine.search_text,
+                payload.query,
+                payload.top_k,
+                payload.season,
+                payload.roi,
+                payload.split,
+            )
+    except RuntimeError:
+        raise HTTPException(status_code=503, detail="Semantic search engine is unavailable.")
 
 
 @app.post("/api/search/image", response_model=SearchResponse, tags=["Search"])
+@limiter.limit("30/minute")
 async def search_by_image(
+    request: Request,
     file: UploadFile = File(...),
     query_modality: Literal["auto", "SAR", "OPT"] = Form(default="auto"),
     retrieval_mode: Literal["cross_modal", "same_modal"] = Form(default="cross_modal"),
@@ -107,30 +177,32 @@ async def search_by_image(
     roi: Optional[str] = Form(default=None),
     split: Optional[Literal["train", "val"]] = Form(default=None),
 ):
-    raw_bytes = await file.read()
-    try:
-        image = Image.open(io.BytesIO(raw_bytes)).convert("RGB")
-    except Exception:
-        raise HTTPException(status_code=400, detail="Invalid image file.")
+    raw_bytes = await _read_upload_bounded(file)
+    image = await run_in_threadpool(_decode_image_safe, raw_bytes)
 
     try:
-        return await run_in_threadpool(
-            engine.search_image,
-            image,
-            file.filename or "query.png",
-            query_modality,
-            retrieval_mode,
-            top_k,
-            season,
-            roi,
-            split,
+        async with INFERENCE_SEMAPHORE:
+            return await run_in_threadpool(
+                engine.search_image,
+                image,
+                file.filename or "query.png",
+                query_modality,
+                retrieval_mode,
+                top_k,
+                season,
+                roi,
+                split,
+            )
+    except LookupError:
+        raise HTTPException(
+            status_code=503, detail="Structural cross-modal engine is unavailable."
         )
-    except LookupError as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
 
 
 @app.post("/api/search/sample", response_model=SearchResponse, tags=["Search"])
+@limiter.limit("30/minute")
 async def search_by_sample(
+    request: Request,
     pair_key: str = Query(...),
     query_modality: Literal["SAR", "OPT"] = Query(default="SAR"),
     retrieval_mode: Literal["cross_modal", "same_modal"] = Query(default="cross_modal"),
@@ -138,29 +210,32 @@ async def search_by_sample(
     season: Optional[Literal["summer", "fall"]] = Query(default=None),
     roi: Optional[str] = Query(default=None),
     split: Optional[Literal["train", "val"]] = Query(default=None),
+    live_encode: bool = Query(default=False),
 ):
-    """1-click demo search directly from an indexed gallery sample (no re-upload needed)."""
-    if pair_key not in engine.pairs:
-        raise HTTPException(status_code=404, detail=f"Unknown pair_key: {pair_key}")
-
-    meta = engine.pairs[pair_key]
-    fname = meta["sar_file"] if query_modality == "SAR" else meta["opt_file"]
-    img_path = settings.GALLERY_DIR / fname
-    if not img_path.exists():
-        raise HTTPException(status_code=404, detail=f"Image file missing: {fname}")
-
-    image = Image.open(img_path).convert("RGB")
-    try:
+    """1-click demo search using an indexed sample (cached vector by default)."""
+    async def _run_sample() -> SearchResponse:
         return await run_in_threadpool(
-            engine.search_image,
-            image,
-            fname,
+            engine.search_sample,
+            pair_key,
             query_modality,
             retrieval_mode,
             top_k,
             season,
             roi,
             split,
+            live_encode,
         )
-    except LookupError as exc:
-        raise HTTPException(status_code=503, detail=str(exc))
+
+    try:
+        if live_encode:
+            async with INFERENCE_SEMAPHORE:
+                return await _run_sample()
+        return await _run_sample()
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Sample pair not found.")
+    except FileNotFoundError:
+        raise HTTPException(status_code=404, detail="Requested sample image is unavailable.")
+    except LookupError:
+        raise HTTPException(
+            status_code=503, detail="Structural cross-modal engine is unavailable."
+        )
