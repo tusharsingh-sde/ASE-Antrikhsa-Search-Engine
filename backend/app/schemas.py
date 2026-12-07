@@ -1,5 +1,5 @@
-from typing import Literal, Optional
-from pydantic import BaseModel, Field
+from typing import Annotated, Literal, Optional
+from pydantic import BaseModel, Field, StringConstraints
 
 
 class HealthResponse(BaseModel):
@@ -24,7 +24,7 @@ class StatsResponse(BaseModel):
 
 
 class TextSearchRequest(BaseModel):
-    query: str = Field(..., min_length=2, max_length=300)
+    query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=300)]
     top_k: int = Field(default=6, ge=1, le=24)
     season: Optional[Literal["summer", "fall"]] = None
     roi: Optional[str] = None
