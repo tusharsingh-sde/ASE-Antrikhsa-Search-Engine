@@ -1,4 +1,5 @@
-from typing import Annotated, Literal, Optional
+from typing import Annotated, Literal
+
 from pydantic import BaseModel, Field, StringConstraints
 
 
@@ -20,15 +21,15 @@ class StatsResponse(BaseModel):
     val_scenes: list[str]
     semantic_engine_ready: bool
     structural_engine_ready: bool
-    benchmarks: Optional[dict] = None
+    benchmarks: dict | None = None
 
 
 class TextSearchRequest(BaseModel):
     query: Annotated[str, StringConstraints(strip_whitespace=True, min_length=2, max_length=300)]
     top_k: int = Field(default=6, ge=1, le=24)
-    season: Optional[Literal["summer", "fall"]] = None
-    roi: Optional[str] = None
-    split: Optional[Literal["train", "val"]] = None
+    season: Literal["summer", "fall"] | None = None
+    roi: str | None = None
+    split: Literal["train", "val"] | None = None
 
 
 class SearchResultItem(BaseModel):
@@ -62,9 +63,9 @@ class SearchResponse(BaseModel):
     target_modality: Literal["SAR", "OPT"]
     total_candidates: int
     latency: LatencyBreakdown
-    query_pair_key: Optional[str] = None
-    ground_truth_rank: Optional[int] = None
-    ground_truth_url: Optional[str] = None
+    query_pair_key: str | None = None
+    ground_truth_rank: int | None = None
+    ground_truth_url: str | None = None
     results: list[SearchResultItem]
 
 
