@@ -1,0 +1,39 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html,
+  body {
+    background-color: #040507;
+    color: #f3f4f6;
+    overflow-x: clip;
+    font-family: "Space Grotesk", system-ui, sans-serif;
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+@keyframes radar-sweep {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.animate-radar-sweep {
+  animation: radar-sweep 1.15s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
+
+/* Subtle horizontal scrollbar hiding for mobile sample strip */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
