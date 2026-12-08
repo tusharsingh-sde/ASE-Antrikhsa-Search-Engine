@@ -27,7 +27,7 @@ export function LandingScreen({
 
       {/* Subtle Vignette so typography stays razor-sharp across desktop & mobile */}
       <div
-        className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-[#040507] via-[#040507]/35 to-transparent md:bg-[linear-gradient(90deg,#040507_0%,rgba(4,5,7,0.82)_32%,rgba(4,5,7,0.12)_58%,transparent_100%)]"
+        className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-[#040507] via-[#040507]/35 to-transparent md:bg-[linear-gradient(90deg,#040507_0%,rgba(4,5,7,0.86)_30%,rgba(4,5,7,0.18)_54%,transparent_100%)]"
         aria-hidden="true"
       />
 
@@ -66,8 +66,8 @@ export function LandingScreen({
         </nav>
       </header>
 
-      {/* Bottom-Left Clean Foreground */}
-      <section className="relative z-20 mx-auto w-full max-w-7xl px-5 pb-8 sm:px-8 sm:pb-12 lg:px-12 lg:pb-16">
+      {/* Left-Center Headline Framing */}
+      <section className="relative z-20 mx-auto my-auto flex w-full max-w-7xl flex-1 flex-col justify-end px-5 pb-8 sm:px-8 sm:pb-12 md:justify-center md:pb-10 lg:px-12">
         <motion.div
           initial={{ opacity: 0, y: 18 }}
           animate={{ opacity: 1, y: 0 }}
