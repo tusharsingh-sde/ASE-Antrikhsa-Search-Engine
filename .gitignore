@@ -39,6 +39,7 @@ venv.bak/
 node_modules/
 frontend/node_modules/
 frontend/dist/
+*.tsbuildinfo
 
 # Large Model Weights & Embeddings / Datasets
 models/
