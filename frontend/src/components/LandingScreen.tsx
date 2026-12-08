@@ -27,7 +27,7 @@ export function LandingScreen({
 
       {/* Subtle Vignette so typography stays razor-sharp across desktop & mobile */}
       <div
-        className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-[#040507] via-[#040507]/45 to-[#040507]/25 md:bg-gradient-to-r md:from-[#040507] md:via-[#040507]/65 md:to-transparent"
+        className="pointer-events-none absolute inset-0 z-10 bg-gradient-to-t from-[#040507] via-[#040507]/35 to-transparent md:bg-[linear-gradient(90deg,#040507_0%,rgba(4,5,7,0.82)_32%,rgba(4,5,7,0.12)_58%,transparent_100%)]"
         aria-hidden="true"
       />
 
