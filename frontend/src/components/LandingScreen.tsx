@@ -1,25 +1,13 @@
 import { motion } from "framer-motion";
 import { ArrowRight, Image as ImageIcon, Type } from "lucide-react";
 import { OrbitalCanvas } from "./OrbitalCanvas";
-import type { DrawerTab } from "./InfoDrawer";
-import type { HealthResponse, StatsResponse } from "../types/api";
 
 interface LandingScreenProps {
   onSelectMode: (mode: "image" | "text") => void;
-  onOpenDrawer: (tab: DrawerTab) => void;
-  health: HealthResponse | null;
-  stats: StatsResponse | null;
+  onOpenDocs: () => void;
 }
 
-export function LandingScreen({
-  onSelectMode,
-  onOpenDrawer,
-  health,
-  stats,
-}: LandingScreenProps) {
-  const isOnline = health?.status === "ok";
-  const tileCount = stats ? stats.total_images.toLocaleString() : "31,998";
-
+export function LandingScreen({ onSelectMode, onOpenDocs }: LandingScreenProps) {
   return (
     <main className="relative flex h-[100dvh] w-full flex-col justify-between overflow-hidden bg-void">
       {/* Full-Bleed Smoothly Rotating 3D Orbital Canvas */}
@@ -31,7 +19,7 @@ export function LandingScreen({
         aria-hidden="true"
       />
 
-      {/* Minimal Top Bar */}
+      {/* Minimal Top Bar: Brand Left, Single DOCS Button Right */}
       <header className="relative z-20 mx-auto flex h-16 w-full max-w-[1440px] items-center justify-between px-6 sm:h-20 sm:px-10 lg:px-16">
         <div className="flex items-baseline gap-3">
           <span className="text-lg font-semibold tracking-[0.2em] text-white sm:text-xl">
@@ -40,30 +28,13 @@ export function LandingScreen({
           <span className="font-mono text-xs text-neutral-500">ASE-02</span>
         </div>
 
-        <nav className="flex items-center gap-5 sm:gap-7">
-          <button
-            type="button"
-            onClick={() => onOpenDrawer("architecture")}
-            className="hidden min-h-[44px] items-center text-sm text-neutral-400 transition-colors hover:text-white sm:inline-flex"
-          >
-            Architecture
-          </button>
-          <button
-            type="button"
-            onClick={() => onOpenDrawer("benchmarks")}
-            className="inline-flex min-h-[44px] items-center text-sm text-neutral-400 transition-colors hover:text-white"
-          >
-            Benchmarks
-          </button>
-          <div className="flex items-center gap-2 font-mono text-xs text-neutral-400">
-            <span
-              className={`h-2 w-2 rounded-full ${
-                isOnline ? "bg-opt" : "bg-neutral-600"
-              }`}
-            />
-            <span className="hidden tabular-nums sm:inline">{tileCount} tiles</span>
-          </div>
-        </nav>
+        <button
+          type="button"
+          onClick={onOpenDocs}
+          className="inline-flex min-h-[42px] items-center rounded-lg border border-white/15 bg-white/[0.03] px-4 font-mono text-xs font-medium tracking-[0.18em] text-neutral-200 backdrop-blur-md transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-signal hover:bg-signal hover:text-white hover:shadow-[0_10px_28px_-8px_rgba(255,107,0,0.45)]"
+        >
+          DOCS
+        </button>
       </header>
 
       {/* Enlarged Left Foreground */}
@@ -89,44 +60,44 @@ export function LandingScreen({
             Dual-space retrieval across 15,999 paired SAR & Optical satellite scenes.
           </p>
 
-          {/* Enlarged 2 Primary Action Buttons */}
+          {/* Both Transparent Buttons — Pop-up + Turn Signal Orange on Hover */}
           <div className="mt-8 flex flex-col gap-3.5 sm:flex-row sm:items-center sm:gap-4 lg:mt-10">
             <button
               type="button"
               onClick={() => onSelectMode("image")}
-              className="group flex min-h-[58px] items-center justify-between gap-5 rounded-xl bg-signal px-6 py-3.5 text-left text-white transition-colors hover:bg-[#ff7d1f] sm:min-w-[250px] lg:min-h-[66px] lg:min-w-[275px] lg:px-7 lg:py-4"
+              className="group flex min-h-[58px] items-center justify-between gap-5 rounded-xl border border-white/15 bg-white/[0.03] px-6 py-3.5 text-left text-neutral-100 backdrop-blur-md transition-all duration-200 ease-out hover:-translate-y-1 hover:scale-[1.015] hover:border-signal hover:bg-signal hover:text-white hover:shadow-[0_14px_36px_-10px_rgba(255,107,0,0.5)] active:translate-y-0 sm:min-w-[250px] lg:min-h-[66px] lg:min-w-[275px] lg:px-7 lg:py-4"
             >
               <span className="flex items-center gap-3.5">
-                <ImageIcon className="h-5 w-5 shrink-0" />
+                <ImageIcon className="h-5 w-5 shrink-0 text-sar transition-colors duration-200 group-hover:text-white" />
                 <span>
                   <span className="block text-base font-semibold leading-tight lg:text-[17px]">
                     Image Search
                   </span>
-                  <span className="mt-0.5 block font-mono text-[11px] text-white/80 lg:text-xs">
+                  <span className="mt-0.5 block font-mono text-[11px] text-neutral-400 transition-colors duration-200 group-hover:text-white/85 lg:text-xs">
                     SAR ↔ OPT
                   </span>
                 </span>
               </span>
-              <ArrowRight className="h-5 w-5 shrink-0 transition-transform group-hover:translate-x-1" />
+              <ArrowRight className="h-5 w-5 shrink-0 text-neutral-400 transition-all duration-200 group-hover:translate-x-1 group-hover:text-white" />
             </button>
 
             <button
               type="button"
               onClick={() => onSelectMode("text")}
-              className="group flex min-h-[58px] items-center justify-between gap-5 rounded-xl border border-hairline bg-surface/90 px-6 py-3.5 text-left text-neutral-100 backdrop-blur-md transition-colors hover:border-neutral-500 hover:bg-elevated sm:min-w-[240px] lg:min-h-[66px] lg:min-w-[265px] lg:px-7 lg:py-4"
+              className="group flex min-h-[58px] items-center justify-between gap-5 rounded-xl border border-white/15 bg-white/[0.03] px-6 py-3.5 text-left text-neutral-100 backdrop-blur-md transition-all duration-200 ease-out hover:-translate-y-1 hover:scale-[1.015] hover:border-signal hover:bg-signal hover:text-white hover:shadow-[0_14px_36px_-10px_rgba(255,107,0,0.5)] active:translate-y-0 sm:min-w-[240px] lg:min-h-[66px] lg:min-w-[265px] lg:px-7 lg:py-4"
             >
               <span className="flex items-center gap-3.5">
-                <Type className="h-5 w-5 shrink-0 text-opt" />
+                <Type className="h-5 w-5 shrink-0 text-opt transition-colors duration-200 group-hover:text-white" />
                 <span>
                   <span className="block text-base font-semibold leading-tight lg:text-[17px]">
                     Text Search
                   </span>
-                  <span className="mt-0.5 block font-mono text-[11px] text-neutral-400 lg:text-xs">
+                  <span className="mt-0.5 block font-mono text-[11px] text-neutral-400 transition-colors duration-200 group-hover:text-white/85 lg:text-xs">
                     Semantic → OPT
                   </span>
                 </span>
               </span>
-              <ArrowRight className="h-5 w-5 shrink-0 text-neutral-400 transition-transform group-hover:translate-x-1 group-hover:text-white" />
+              <ArrowRight className="h-5 w-5 shrink-0 text-neutral-400 transition-all duration-200 group-hover:translate-x-1 group-hover:text-white" />
             </button>
           </div>
         </motion.div>
