@@ -12,6 +12,9 @@ class Settings:
     GALLERY_DIR: Path = Path(
         os.getenv("GALLERY_DIR", PROJECT_ROOT / "dataset" / "gallery")
     )
+    GALLERY_BASE_URL: str = (
+        os.getenv("GALLERY_BASE_URL", "/gallery").strip().rstrip("/") or "/gallery"
+    )
 
     REMOTECLIP_WEIGHTS: Path = MODELS_DIR / "RemoteCLIP-ViT-B-32.pt"
     DUAL_CONVNEXT_WEIGHTS: Path = MODELS_DIR / "dual_convnext_best.pt"
