@@ -145,6 +145,14 @@ Versus zero-shot RemoteCLIP: **~24× R@1 · ~15× R@10 · ~13× MRR@50**. Epoch-
 | **Augmentation** | Synchronized D4 dihedral transforms (flips, 90° rotations, identical-coordinate `RandomResizedCrop` 0.75–1.0) + independent SAR multiplicative speckle/brightness jitter and Optical color jitter |
 | **Optimization** | AdamW (`backbone_lr=1e-4`, `head_lr=1e-3`, `weight_decay=2e-2`) · cosine decay, 2-epoch warmup · FP16 AMP on a Tesla T4 |
 
+`training/` covers Step 2C structural model training and structural index export (`struct_sar_vectors.npy`, `struct_opt_vectors.npy`, `struct_keys.npy`):
+
+```bash
+pip install -r training/requirements-train.txt
+python training/train_dual_convnext.py --data-dir dataset/gallery --output-dir outputs/ase_v2_dual
+python training/export_structural_index.py --data-dir dataset/gallery --checkpoint models/dual_convnext_best.pt --output-dir data
+```
+
 ---
 
 ## Performance, Security & Quality
@@ -321,7 +329,7 @@ curl -X POST "http://127.0.0.1:8000/api/search/sample?pair_key=ROIs1970_fall_s1_
 ```text
 ASE/
 ├── Dockerfile                      # CPU-only Python 3.12 container (non-root)
-├── .dockerignore                   # Excludes gallery (3.03 GB), frontend, tests, caches
+├── .dockerignore                   # Excludes gallery (3.03 GB), frontend, training, tests, caches
 ├── backend/
 │   ├── requirements.txt            # Pinned openai/CLIP SHA + FastAPI / FAISS / PyTorch stack
 │   ├── app/
@@ -361,6 +369,10 @@ ASE/
 │   ├── eval_baseline.py            # Zero-shot L2 vs cosine retrieval evaluation
 │   ├── split.py                    # Splits raw stitched 2:1 SAR|OPT patches
 │   └── smoke_test.py               # 6-point live API and static gallery check
+├── training/                       # Step 2C structural training & index export
+│   ├── requirements-train.txt
+│   ├── train_dual_convnext.py      # Symmetric Dual ConvNeXt-Tiny training + FAISS val eval
+│   └── export_structural_index.py  # Exports struct_sar/opt_vectors.npy & struct_keys.npy
 ├── models/                         # (git-ignored) RemoteCLIP and Dual ConvNeXt checkpoints
 ├── dataset/gallery/                # (git-ignored) 31,998 SAR and Optical PNG patches
 └── pytest.ini
