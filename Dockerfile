@@ -10,28 +10,29 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
 
 WORKDIR /app
 
-# libgomp1 required by faiss-cpu & torch OpenMP; git required for openai/CLIP install
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    git \
-    libgomp1 \
+# Create non-root user early + permanent OpenMP runtime (~1MB)
+RUN useradd -m -u 10001 appuser \
+    && chown appuser:appuser /app \
+    && apt-get update \
+    && apt-get install -y --no-install-recommends libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
-# Install CPU-only PyTorch first so requirements.txt does not pull ~2.5 GB CUDA wheels
-COPY backend/requirements.txt /app/backend/requirements.txt
-RUN pip install --no-cache-dir \
-    torch torchvision \
-    --index-url https://download.pytorch.org/whl/cpu \
+# Install git, CPU-only PyTorch + deps, and purge git in the SAME layer (zero zombie size)
+COPY --chown=appuser:appuser backend/requirements.txt /app/backend/requirements.txt
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git \
+    && pip install --no-cache-dir \
+        torch torchvision \
+        --index-url https://download.pytorch.org/whl/cpu \
     && pip install --no-cache-dir -r /app/backend/requirements.txt \
     && apt-get purge -y --auto-remove git \
     && rm -rf /var/lib/apt/lists/*
 
-# Gallery tiles (3.03 GB) are excluded via .dockerignore and served from object storage
-COPY backend/app /app/backend/app
-COPY data /app/data
-COPY models /app/models
+# Copy app, indexes, and checkpoints directly with appuser ownership (no duplicate chown layer)
+COPY --chown=appuser:appuser backend/app /app/backend/app
+COPY --chown=appuser:appuser data /app/data
+COPY --chown=appuser:appuser models /app/models
 
-# Non-root runtime user
-RUN useradd -m -u 10001 appuser && chown -R appuser:appuser /app
 USER appuser
 
 EXPOSE 8000
