@@ -4,15 +4,17 @@
 
 **Dual-space cross-modal satellite image retrieval: `SAR ↔ Optical` and `Text → Optical`**
 
+[![Live Demo](https://img.shields.io/badge/Live%20Demo-Vercel-000000?logo=vercel&logoColor=white)](https://ase-antrikhsa-search-engine.vercel.app)
 ![Python](https://img.shields.io/badge/Python-3.10--3.12-3776AB?logo=python&logoColor=white)
-![PyTorch](https://img.shields.io/badge/PyTorch-EE4C2C?logo=pytorch&logoColor=white)
+![PyTorch](https://img.shields.io/badge/PyTorch-CPU-EE4C2C?logo=pytorch&logoColor=white)
 ![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)
 ![React](https://img.shields.io/badge/React-18-61DAFB?logo=react&logoColor=black)
 ![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178C6?logo=typescript&logoColor=white)
 ![FAISS](https://img.shields.io/badge/FAISS-IndexFlatIP-0467DF)
+![Docker](https://img.shields.io/badge/Docker-GHCR-2496ED?logo=docker&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
-[Overview](#overview) · [Why Dual-Space](#why-dual-space) · [Architecture](#architecture) · [Results](#results) · [Quick Start](#quick-start) · [API](#api-reference) · [Limitations](#known-limitations) · [Roadmap](#roadmap)
+[Live Demo](https://ase-antrikhsa-search-engine.vercel.app) · [Overview](#overview) · [Why Dual-Space](#why-dual-space) · [Architecture](#architecture) · [Results](#results) · [Deployment](#deployment) · [Quick Start](#quick-start) · [API](#api-reference) · [Limitations](#known-limitations)
 
 </div>
 
@@ -20,7 +22,7 @@
 
 ## Overview
 
-ASE-02 is a full-stack geospatial retrieval engine built on **15,999 paired Synthetic Aperture Radar (SAR) and Optical patches** from [SEN12MS](https://mediatum.ub.tum.de/1474000) (31,998 images, 47,997 indexed 512-D vectors). It was built for the Bharatiya Antariksh Hackathon.
+ASE-02 is a full-stack geospatial retrieval engine built on **15,999 paired Synthetic Aperture Radar (SAR) and Optical patches** from [SEN12MS](https://mediatum.ub.tum.de/1474000) (31,998 images, 47,997 indexed 512-D vectors). Originally built for the Bharatiya Antariksh Hackathon, it is deployed live across Vercel, Azure Container Apps, and Azure Blob Storage.
 
 It solves two different retrieval problems with two independent, L2-normalized FAISS vector spaces instead of forcing one embedding to do both:
 
@@ -35,12 +37,14 @@ The UI is a minimal two-screen React + Three.js console: an orbital landing page
 
 | | |
 |---|---|
+| **Live App** | [ase-antrikhsa-search-engine.vercel.app](https://ase-antrikhsa-search-engine.vercel.app) |
 | **Corpus** | 15,999 paired patches · 31,998 images · 47,997 vectors |
 | **SAR → OPT R@1 vs. zero-shot** | 0.09% → **2.14%** (~24×; see [reading the numbers](#reading-the-numbers)) |
-| **Cached sample search** | **3.68 ms** (57.9× faster than live encode) |
+| **Cached sample search** | **3.68 ms** local · **~10 ms** on Azure Container Apps CPU |
 | **Cold engine boot** | **2.29 s** (down from 6.11 s) |
 | **Loaded engine RSS** | **1590.9 MB** (−98.7 MB) |
-| **Quality gates** | 19/19 pytest · 0 Bandit Medium/High · 0 Ruff errors · 0 `pip-audit` findings |
+| **Container image** | **1.25 GB** (`ghcr.io/tusharsingh-sde/ase-backend:v1`; 3.03 GB gallery offloaded to object storage) |
+| **Quality gates** | 21/21 pytest · 0 Bandit Medium/High · 0 Ruff errors · 0 `pip-audit` findings |
 
 ---
 
@@ -59,9 +63,12 @@ Zero-shot RemoteCLIP (`ViT-B/32`) was benchmarked on unseen SEN12MS validation s
 
 ```mermaid
 flowchart TB
-    UI["Frontend SPA<br/>React 18 · TypeScript · Three.js"]
-    API["FastAPI Backend<br/>5 MB upload cap · 16M px guard · Semaphore(2) · slowapi · security headers"]
-    UI -->|"REST / JSON + static PNGs"| API
+    UI["Frontend SPA (Vercel)<br/>React 18 · TypeScript · Three.js"]
+    BLOB["Object Storage (Azure Blob / local /gallery)<br/>31,998 immutable PNGs · 3.03 GB"]
+    API["FastAPI Backend (Azure Container Apps)<br/>5 MB cap · 16M px guard · Semaphore(2) · proxy-aware slowapi"]
+
+    UI -->|"REST / JSON"| API
+    UI -->|"Direct HTTPS image loads"| BLOB
 
     API -->|"POST /api/search/text"| RC["RemoteCLIP ViT-B/32<br/>local build_model · 512-D semantic space"]
     API -->|"POST /api/search/image · /sample"| DC["Symmetric Dual ConvNeXt-Tiny<br/>separate SAR and OPT branches · 256x256 · InfoNCE"]
@@ -79,6 +86,7 @@ flowchart TB
 - **Single-copy FAISS.** Vectors are held once in memory (the source of the −98.7 MB RSS delta).
 - **Filtered search via `IDSelectorArray`.** ROI, season and split filters run inside FAISS, and `ground_truth_rank` is computed with the same filter, so it stays consistent with what the user sees.
 - **Bounded inference concurrency.** `asyncio.Semaphore(2)` around model calls prevents OpenMP thread starvation under concurrent requests.
+- **Decoupled gallery serving.** `GALLERY_BASE_URL` defaults to `/gallery` for local dev and switches to public object storage in production, keeping the inference container small and letting the browser fetch PNGs directly with immutable caching.
 
 ---
 
@@ -148,29 +156,56 @@ Versus zero-shot RemoteCLIP: **~24× R@1 · ~15× R@10 · ~13× MRR@50**. Epoch-
 | Loaded engine RSS | 1689.6 MB | 1590.9 MB | **−98.7 MB** |
 | Cold engine boot | 6.11 s | 2.29 s | **2.67× faster** |
 | 1-click sample search (`live_encode=false`) | 213.10 ms | 3.68 ms | **57.9× faster** |
+| Docker image size | 2.15 GB | 1.25 GB | **−900 MB** (`COPY --chown` + single-layer `git` purge) |
 
 | Operation (CPU) | Latency |
 |---|---:|
 | Exact FAISS inner-product search (15,999 vectors) | 3–12 ms |
-| Live encode + search, text | ~45–150 ms |
-| Live encode + search, image upload | ~75–180 ms |
+| Live cached `SAR → OPT` on Azure Container Apps | ~10 ms |
+| Live `Text → OPT` (RemoteCLIP encode + search) | ~45–150 ms (~79 ms on Azure 2 vCPU) |
+| Live image upload encode + search | ~75–180 ms |
 
 ### Security & reliability
 
-- **Safe deserialization.** Checkpoints load with `torch.load(..., weights_only=True)`. RemoteCLIP is constructed via `clip.model.build_model(state_dict)` with zero runtime downloads.
+- **Safe deserialization and pinned deps.** Checkpoints load with `torch.load(..., weights_only=True)`. RemoteCLIP is constructed via `clip.model.build_model(state_dict)` with zero runtime downloads, and `openai/CLIP` is pinned to a specific commit SHA in `requirements.txt`.
 - **Upload and memory protection.** Streaming 5 MB cap (`413 Payload Too Large`), Pillow decompression-bomb guard (`Image.MAX_IMAGE_PIXELS = 16_000_000`, max `4096×4096`), threadpool image decoding with context managers.
-- **Abuse control.** `asyncio.Semaphore(2)` around inference; `slowapi` limits of `60/min` general and `30/min` on search routes.
-- **Transport hardening.** Strict CORS (`allow_credentials=False`, `GET`/`POST` only); security-headers middleware (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`); Pydantic v2 constraints; generic `503`/`404` responses that never leak internal paths.
+- **Proxy-aware abuse control.** `asyncio.Semaphore(2)` around inference; `slowapi` limits (`60/min` general, `30/min` search) keyed via `X-Forwarded-For` behind reverse proxies (`--proxy-headers --forwarded-allow-ips=*`).
+- **Transport and container hardening.** Strict CORS (`allow_credentials=False`, `GET`/`POST` only), security-headers middleware (`X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`), non-root container user (`uid 10001`), and generic `503`/`404` responses without leaking internal paths.
 
 ### Verification
 
 | Check | Command | Result |
 |---|---|---|
-| Tests | `pytest backend/tests -v` | **19/19 passed** (routes, upload size/dimension/corrupt-file guards, path traversal, filtered `IDSelectorArray` `gt_rank` parity) |
+| Tests | `pytest backend/tests -v` | **21/21 passed** (routes, upload guards, path traversal, filtered `IDSelectorArray` `gt_rank` parity, proxy IP limiter, `GALLERY_BASE_URL` override) |
 | Security lint | `bandit -r backend/app -ll` | **0 Medium/High** |
 | Lint | `ruff check backend/ scripts/` | **0 errors** |
 | Dependency audit | `pip-audit -r backend/requirements.txt` | **0 known vulnerabilities** |
 | Frontend build | `npm run build` (in `frontend/`) | **0 TypeScript / Vite errors** |
+
+---
+
+## Deployment
+
+Production splits compute, static assets, and UI across three tiers so the ML container stays small and idle compute costs stay zero:
+
+| Layer | Host | Configuration |
+|---|---|---|
+| **Frontend SPA** | Vercel (`frontend/`) | Vite static build + `vercel.json` SPA rewrites; `VITE_API_BASE_URL` points to the backend HTTPS endpoint |
+| **Inference API** | Azure Container Apps (`centralindia`) | `ghcr.io/tusharsingh-sde/ase-backend:v1` · `2.0 vCPU` · `4.0 GiB RAM` · `min-replicas 0` / `max-replicas 1` |
+| **Image Gallery** | Azure Blob Storage (`Standard_LRS`) | 31,998 PNGs (3.03 GB) served over public HTTPS with `Cache-Control: public, max-age=31536000, immutable` |
+
+### Container build
+
+The root `Dockerfile` installs CPU-only PyTorch wheels (`--index-url https://download.pytorch.org/whl/cpu`), purges `git` in the same layer, uses `COPY --chown=appuser:appuser` to avoid overlayfs duplication on `models/` (`797 MB`) and `data/` (`101 MB`), and excludes `dataset/gallery/` via `.dockerignore`.
+
+```bash
+docker build -t ase-backend:local .
+
+docker run --rm -p 8000:8000 \
+  -e GALLERY_BASE_URL="https://<your-object-storage-url>/gallery" \
+  -e ALLOWED_ORIGINS="http://localhost:5173" \
+  ase-backend:local
+```
 
 ---
 
@@ -180,7 +215,7 @@ Versus zero-shot RemoteCLIP: **~24× R@1 · ~15× R@10 · ~13× MRR@50**. Epoch-
 
 - Python `3.10`–`3.12` (verified on `3.12.10`)
 - Node.js `18+` and npm
-- ~2.5 GB disk for checkpoints, `.npy` indexes and the image gallery
+- ~4.0 GB disk for checkpoints (`0.78 GB`), `.npy` indexes (`0.10 GB`), and the full image gallery (`3.03 GB`)
 
 ### 1. Clone and install the backend
 
@@ -239,8 +274,8 @@ Interactive OpenAPI docs are served at `GET /docs`.
 | `GET` | `/api/samples` | Random paired SAR–Optical patches (`split=val\|train\|all`, `season`, `count`) |
 | `POST` | `/api/search/text` | Natural-language search over Optical imagery (RemoteCLIP) with filters |
 | `POST` | `/api/search/image` | Upload a SAR or Optical image (≤ 5 MB) for `cross_modal` or `same_modal` retrieval |
-| `POST` | `/api/search/sample` | Cached (< 5 ms) retrieval by `pair_key` with exact `ground_truth_rank` (`live_encode=true` optional) |
-| `GET` | `/gallery/{filename}` | Static PNGs for indexed SAR and Optical patches |
+| `POST` | `/api/search/sample` | Cached (< 5 ms local) retrieval by `pair_key` with exact `ground_truth_rank` (`live_encode=true` optional) |
+| `GET` | `/gallery/{filename}` | Local static PNG serving when `GALLERY_BASE_URL=/gallery` |
 
 ### Examples
 
@@ -269,14 +304,15 @@ curl -X POST "http://127.0.0.1:8000/api/search/sample?pair_key=ROIs1970_fall_s1_
 | `ASE_ROOT_DIR` | repository root | Base directory for resolving `data/`, `models/` and `dataset/` |
 | `DATA_DIR` | `<root>/data` | `metadata.json` and `.npy` vector arrays |
 | `MODELS_DIR` | `<root>/models` | `.pt` model checkpoints |
-| `GALLERY_DIR` | `<root>/dataset/gallery` | Directory mounted at `/gallery` |
-| `ALLOWED_ORIGINS` | `http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173` | Comma-separated CORS allowlist |
+| `GALLERY_DIR` | `<root>/dataset/gallery` | Local directory mounted at `/gallery` when present |
+| `GALLERY_BASE_URL` | `/gallery` | Base URL prefix for image URLs; set to an object-storage container URL in production |
+| `ALLOWED_ORIGINS` | `http://localhost:5173,http://localhost:3000,http://127.0.0.1:5173` | Comma-separated CORS allowlist (exact origins, no trailing slash) |
 
 ### Frontend (`frontend/src/lib/api.ts`)
 
 | Variable | Default | Description |
 |---|---|---|
-| `VITE_API_BASE_URL` | `""` (uses Vite proxy) | Production backend base URL, e.g. an Azure Container Apps HTTPS endpoint |
+| `VITE_API_BASE_URL` | `""` (uses Vite proxy) | Production backend base URL (no trailing slash) |
 
 ---
 
@@ -284,18 +320,20 @@ curl -X POST "http://127.0.0.1:8000/api/search/sample?pair_key=ROIs1970_fall_s1_
 
 ```text
 ASE/
+├── Dockerfile                      # CPU-only Python 3.12 container (non-root)
+├── .dockerignore                   # Excludes gallery (3.03 GB), frontend, tests, caches
 ├── backend/
-│   ├── requirements.txt
+│   ├── requirements.txt            # Pinned openai/CLIP SHA + FastAPI / FAISS / PyTorch stack
 │   ├── app/
-│   │   ├── main.py                 # FastAPI app, lifespan, security middleware, rate limits
-│   │   ├── config.py               # Environment-driven paths and CORS
+│   │   ├── main.py                 # FastAPI app, lifespan, security middleware, proxy-aware rate limits
+│   │   ├── config.py               # Environment-driven paths, GALLERY_BASE_URL and CORS
 │   │   ├── schemas.py              # Pydantic v2 request/response schemas
 │   │   └── services/
 │   │       ├── encoders.py         # weights_only RemoteCLIP and Dual ConvNeXt-Tiny loaders
 │   │       └── engine.py           # Single-copy FAISS IndexFlatIP and IDSelectorArray filtering
 │   └── tests/
 │       ├── conftest.py             # TestClient lifespan fixture
-│       └── test_api.py             # 19 functional, security and filtered-rank regression tests
+│       └── test_api.py             # 21 functional, security, proxy and filtered-rank regression tests
 ├── frontend/
 │   ├── index.html
 │   ├── package.json
@@ -336,8 +374,8 @@ ASE/
 - **Small validation set.** Only 4 held-out scenes (3,358 pairs), so results carry high variance and limited geographic diversity.
 - **Narrow data.** SEN12MS only, from two ROI/season groups (`ROIs1970` Fall, `ROIs1868` Summer). Generalization to other sensors, regions or seasons is untested.
 - **Text search is unbenchmarked.** Text → Optical quality is inherited from RemoteCLIP; no quantitative text-retrieval benchmark is reported here yet.
-- **CPU-only latency numbers.** Reported latencies are CPU measurements; training was done on a single Tesla T4.
-- **Not deployment-ready yet.** No container image, and rate limiting is not proxy-aware (see roadmap).
+- **Scale-to-zero cold starts.** Production runs with `min-replicas 0` on Azure Container Apps to keep idle cost zero; the first request after idle takes ~15–25 s to pull/boot the image and load both models into RAM.
+- **CPU-only inference.** Reported latencies are CPU measurements; training was done on a single Tesla T4.
 
 ---
 
@@ -345,9 +383,11 @@ ASE/
 
 - [x] Scene-disjoint evaluation pipeline and zero-shot RemoteCLIP modality-gap audit
 - [x] Symmetric Dual ConvNeXt-Tiny training and full 31,998-image structural index export
-- [x] Hardened FastAPI dual-space backend (19/19 pytest, 0 Bandit/Ruff, −98.7 MB RAM, < 5 ms cached sample search)
+- [x] Hardened FastAPI dual-space backend (21/21 pytest, 0 Bandit/Ruff, −98.7 MB RAM, < 5 ms cached sample search)
 - [x] Two-screen React + Three.js frontend (1:1 SAR/OPT split-slider cards, lightbox, in-app docs, mobile-first)
-- [ ] Containerized deployment: `Dockerfile`, ONNX Runtime CPU optimization, proxy-aware rate limiting, Azure Container Apps + Vercel
+- [x] Containerized production deployment (`Dockerfile`, proxy-aware rate limiting, Azure Blob gallery offload, Azure Container Apps + Vercel)
+- [ ] ONNX Runtime / INT8 quantization for lower CPU memory footprint and faster cold starts
+- [ ] Quantitative `Text → Optical` benchmark suite
 
 ---
 
