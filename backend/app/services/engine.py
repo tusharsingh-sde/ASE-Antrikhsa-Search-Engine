@@ -37,6 +37,12 @@ def parse_pair_key_and_modality(filename: str) -> tuple[str | None, str | None]:
     return None, None
 
 
+def _gallery_url(filename: str) -> str:
+    """Resolve a gallery tile filename against local mount or CDN base URL."""
+    base = settings.GALLERY_BASE_URL.rstrip("/")
+    return f"{base}/{filename}"
+
+
 class RetrievalSpace:
     """Single-copy FAISS IndexFlatIP store with unified IDSelectorArray filtering."""
 
@@ -213,10 +219,10 @@ class AntrikshaEngine:
                     pair_key=key,
                     modality=target_modality,
                     filename=fname,
-                    image_url=f"/gallery/{fname}",
+                    image_url=_gallery_url(fname),
                     paired_modality=paired_mod,
                     paired_filename=paired_fname,
-                    paired_image_url=f"/gallery/{paired_fname}",
+                    paired_image_url=_gallery_url(paired_fname),
                     similarity=round(sim, 4),
                     roi=meta["roi"],
                     season=meta["season"],
@@ -271,7 +277,7 @@ class AntrikshaEngine:
                 if target_mod == "OPT"
                 else self.pairs[cross_gt_key]["sar_file"]
             )
-            gt_url = f"/gallery/{gt_file}"
+            gt_url = _gallery_url(gt_file)
 
         return SearchResponse(
             engine="structural_dual_convnext",
@@ -437,8 +443,8 @@ class AntrikshaEngine:
                 split=m["split"],
                 sar_file=m["sar_file"],
                 opt_file=m["opt_file"],
-                sar_url=f"/gallery/{m['sar_file']}",
-                opt_url=f"/gallery/{m['opt_file']}",
+                sar_url=_gallery_url(m["sar_file"]),
+                opt_url=_gallery_url(m["opt_file"]),
             )
             for m in chosen
         ]
