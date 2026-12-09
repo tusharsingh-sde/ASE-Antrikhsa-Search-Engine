@@ -1,0 +1,17 @@
+.git
+.gitignore
+.vscode
+.pytest_cache
+.ruff_cache
+.venv
+**/__pycache__
+**/*.pyc
+frontend/
+scripts/
+backend/tests/
+dataset/
+pytest.ini
+README.md
+.env
+.env.*
+*.log
