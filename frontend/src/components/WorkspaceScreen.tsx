@@ -2,7 +2,6 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowLeft,
-  BarChart3,
   Image as ImageIcon,
   RefreshCw,
   Search,
@@ -30,7 +29,6 @@ import type {
   SplitFilter,
   StatsResponse,
 } from "../types/api";
-import type { DrawerTab } from "./InfoDrawer";
 import { LightboxModal } from "./LightboxModal";
 import { SplitSliderCard } from "./SplitSliderCard";
 
@@ -38,7 +36,7 @@ interface WorkspaceScreenProps {
   mode: "image" | "text";
   onModeChange: (mode: "image" | "text") => void;
   onBackHome: () => void;
-  onOpenDrawer: (tab: DrawerTab) => void;
+  onOpenDocs: () => void;
   stats: StatsResponse | null;
 }
 
@@ -71,7 +69,7 @@ export function WorkspaceScreen({
   mode,
   onModeChange,
   onBackHome,
-  onOpenDrawer,
+  onOpenDocs,
   stats,
 }: WorkspaceScreenProps) {
   const [filters, setFilters] = useState<SearchFilters>(DEFAULT_FILTERS);
@@ -367,11 +365,10 @@ export function WorkspaceScreen({
 
             <button
               type="button"
-              onClick={() => onOpenDrawer("benchmarks")}
-              aria-label="Open architecture and benchmarks"
-              className="flex h-10 w-10 items-center justify-center rounded-lg border border-hairline bg-surface text-neutral-400 transition-colors hover:border-neutral-700 hover:text-white"
+              onClick={onOpenDocs}
+              className="inline-flex min-h-[40px] items-center rounded-lg border border-hairline bg-surface px-3 font-mono text-[11px] font-medium tracking-[0.14em] text-neutral-300 transition-all duration-200 hover:border-signal hover:bg-signal hover:text-white"
             >
-              <BarChart3 className="h-4 w-4" />
+              DOCS
             </button>
           </div>
         </div>
