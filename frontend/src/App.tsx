@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { fetchHealth, fetchStats } from "./lib/api";
 import type { HealthResponse, StatsResponse } from "./types/api";
-import { InfoDrawer, type DrawerTab } from "./components/InfoDrawer";
+import { InfoDrawer } from "./components/InfoDrawer";
 import { LandingScreen } from "./components/LandingScreen";
 import { WorkspaceScreen } from "./components/WorkspaceScreen";
 
@@ -23,9 +23,7 @@ export default function App() {
   const [route, setRoute] = useState<RouteState>(parseRouteFromLocation);
   const [health, setHealth] = useState<HealthResponse | null>(null);
   const [stats, setStats] = useState<StatsResponse | null>(null);
-
-  const [drawerOpen, setDrawerOpen] = useState(false);
-  const [drawerTab, setDrawerTab] = useState<DrawerTab>("architecture");
+  const [docsOpen, setDocsOpen] = useState(false);
 
   useEffect(() => {
     fetchHealth().then(setHealth).catch(() => setHealth(null));
@@ -49,35 +47,25 @@ export default function App() {
     window.scrollTo({ top: 0 });
   }, []);
 
-  const openDrawer = useCallback((tab: DrawerTab) => {
-    setDrawerTab(tab);
-    setDrawerOpen(true);
-  }, []);
+  const openDocs = useCallback(() => setDocsOpen(true), []);
 
   return (
     <>
       {route.view === "landing" ? (
-        <LandingScreen
-          onSelectMode={navigateWorkspace}
-          onOpenDrawer={openDrawer}
-          health={health}
-          stats={stats}
-        />
+        <LandingScreen onSelectMode={navigateWorkspace} onOpenDocs={openDocs} />
       ) : (
         <WorkspaceScreen
           mode={route.mode}
           onModeChange={navigateWorkspace}
           onBackHome={navigateLanding}
-          onOpenDrawer={openDrawer}
+          onOpenDocs={openDocs}
           stats={stats}
         />
       )}
 
       <InfoDrawer
-        open={drawerOpen}
-        tab={drawerTab}
-        onTabChange={setDrawerTab}
-        onClose={() => setDrawerOpen(false)}
+        open={docsOpen}
+        onClose={() => setDocsOpen(false)}
         health={health}
         stats={stats}
       />
