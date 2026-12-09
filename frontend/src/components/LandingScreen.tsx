@@ -31,7 +31,7 @@ export function LandingScreen({ onSelectMode, onOpenDocs }: LandingScreenProps) 
         <button
           type="button"
           onClick={onOpenDocs}
-          className="inline-flex min-h-[42px] items-center rounded-lg border border-white/15 bg-white/[0.03] px-4 font-mono text-xs font-medium tracking-[0.18em] text-neutral-200 backdrop-blur-md transition-all duration-200 ease-out hover:-translate-y-0.5 hover:border-signal hover:bg-signal hover:text-white hover:shadow-[0_10px_28px_-8px_rgba(255,107,0,0.45)]"
+          className="inline-flex min-h-[44px] items-center px-1 font-mono text-xs font-medium tracking-[0.18em] text-neutral-400 transition-colors duration-200 hover:text-signal"
         >
           DOCS
         </button>
