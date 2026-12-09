@@ -263,9 +263,8 @@ def test_filtered_gt_rank_respects_subset_and_bounds(client):
 
 
 def test_client_ip_uses_forwarded_header():
-    from starlette.requests import Request
-
     from app.main import _client_ip
+    from starlette.requests import Request
 
     req_fwd = Request(
         {
