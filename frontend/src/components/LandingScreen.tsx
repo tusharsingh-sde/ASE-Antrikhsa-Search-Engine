@@ -56,10 +56,6 @@ export function LandingScreen({ onSelectMode, onOpenDocs }: LandingScreenProps) 
             </span>
           </h1>
 
-          <p className="mt-5 max-w-lg text-sm leading-relaxed text-neutral-300/90 sm:text-base lg:mt-6 lg:max-w-xl lg:text-lg">
-            Dual-space retrieval across 15,999 paired SAR & Optical satellite scenes.
-          </p>
-
           {/* Both Transparent Buttons — Pop-up + Turn Signal Orange on Hover */}
           <div className="mt-8 flex flex-col gap-3.5 sm:flex-row sm:items-center sm:gap-4 lg:mt-10">
             <button
