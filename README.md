@@ -14,7 +14,7 @@
 ![Docker](https://img.shields.io/badge/Docker-GHCR-2496ED?logo=docker&logoColor=white)
 ![License](https://img.shields.io/badge/License-MIT-green)
 
-[Live Demo](https://ase-antrikhsa-search-engine.vercel.app) · [Overview](#overview) · [Why Dual-Space](#why-dual-space) · [Architecture](#architecture) · [Results](#results) · [Deployment](#deployment) · [Quick Start](#quick-start) · [API](#api-reference) · [Limitations](#known-limitations)
+[Live Demo](https://ase-antrikhsa-search-engine.vercel.app) · [Overview](#overview) · [Why Dual-Space](#why-dual-space) · [Architecture](#architecture) · [Screenshots](#screenshots) · [Results](#results) · [Deployment](#deployment) · [Quick Start](#quick-start) · [API](#api-reference) · [Limitations](#known-limitations)
 
 </div>
 
@@ -99,6 +99,30 @@ React 18 · Vite · TypeScript (strict) · Tailwind CSS · Framer Motion · Thre
 | **Orbital Landing** | `/` | Full-bleed WebGL Earth horizon with custom GLSL shaders: grazing sunlight with twilight city lights, Rayleigh limb scattering, an independent cloud sphere that parts under the radar footprint, and a procedural RISAT-style satellite projecting a volumetric C-band swath of real paired SEN12MS SAR/Optical imagery. |
 | **Retrieval Workspace** | `/workspace` | Zero-sidebar search console. Segmented `Image` / `Text` routing, collapsible metadata filters (inline on desktop, bottom sheet on mobile), drag-and-drop upload plus 1-click unseen validation tiles, and large `1:1` **SAR \| Optical split-slider cards** (`touch-action: pan-y`, `SAR / 50-50 / OPT` presets) with a full-screen lightbox inspector. |
 | **Docs** | in-app | Full-screen technical reference with live `/api/stats` and `/api/health` telemetry, ablation tables and `curl` examples. |
+
+---
+
+## Screenshots
+
+**ASE-1 — Orbital Landing (`/`)**: Full-bleed Three.js Earth horizon with custom GLSL shaders, parting cloud layer, and RISAT-style satellite projecting a live SEN12MS SAR/Optical swath.
+
+![ASE-1 — Orbital Landing](docs/screenshots/ASE-1.png)
+
+**ASE-2 — Image Search (`SAR ↔ Optical`)**: Structural retrieval workspace powered by Symmetric Dual ConvNeXt-Tiny, featuring 1-click unseen validation tiles, drag-and-drop upload, metadata filters, and 1:1 SAR | Optical split-slider result cards.
+
+![ASE-2 — Image Search](docs/screenshots/ASE-2.png)
+
+**ASE-3 — Text Search (`Text → Optical`)**: Natural-language semantic search powered by frozen RemoteCLIP (`ViT-B/32`) over 15,999 optical patches with ROI/season/split filtering.
+
+![ASE-3 — Text Search](docs/screenshots/ASE-3.png)
+
+**ASE-4 — In-App Docs & Benchmarks**: Technical reference drawer displaying scene-disjoint validation metrics, cross-modal ablation results (Zero-shot vs. Step 2A/2B/2C), and training details.
+
+![ASE-4 — In-App Docs & Benchmarks](docs/screenshots/ASE-4.png)
+
+**ASE-5 — Vector Index & Latency Telemetry**: Live `/api/stats` and `/api/health` diagnostics showing corpus distribution, FAISS `IndexFlatIP` vector counts, and CPU search latency breakdown.
+
+![ASE-5 — Vector Index & Latency Telemetry](docs/screenshots/ASE-5.png)
 
 ---
 

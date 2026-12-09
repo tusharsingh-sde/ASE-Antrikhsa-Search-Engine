@@ -9,6 +9,7 @@
 frontend/
 scripts/
 training/
+docs/
 backend/tests/
 dataset/
 pytest.ini
