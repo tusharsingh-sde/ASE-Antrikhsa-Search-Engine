@@ -28,7 +28,19 @@ MAX_IMAGE_DIM = 4096
 Image.MAX_IMAGE_PIXELS = 16_000_000
 
 INFERENCE_SEMAPHORE = asyncio.Semaphore(2)
-limiter = Limiter(key_func=get_remote_address)
+
+
+def _client_ip(request: Request) -> str:
+    """Resolve real client IP behind reverse proxies (Azure Container Apps / Envoy)."""
+    forwarded = request.headers.get("x-forwarded-for")
+    if forwarded:
+        client_ip = forwarded.split(",")[0].strip()
+        if client_ip:
+            return client_ip
+    return get_remote_address(request)
+
+
+limiter = Limiter(key_func=_client_ip)
 
 
 @asynccontextmanager
