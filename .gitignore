@@ -3,6 +3,8 @@ __pycache__/
 *.pyc
 *.py[cod]
 *$py.class
+.pytest_cache/
+.ruff_cache/
 
 # C extensions
 *.so
@@ -39,6 +41,8 @@ venv.bak/
 node_modules/
 frontend/node_modules/
 frontend/dist/
+frontend/.env
+frontend/.env.local
 *.tsbuildinfo
 
 # Large Model Weights & Embeddings / Datasets
