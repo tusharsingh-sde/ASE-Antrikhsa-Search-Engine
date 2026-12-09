@@ -8,6 +8,7 @@
 **/*.pyc
 frontend/
 scripts/
+training/
 backend/tests/
 dataset/
 pytest.ini
