@@ -366,7 +366,7 @@ export function WorkspaceScreen({
             <button
               type="button"
               onClick={onOpenDocs}
-              className="inline-flex min-h-[40px] items-center rounded-lg border border-hairline bg-surface px-3 font-mono text-[11px] font-medium tracking-[0.14em] text-neutral-300 transition-all duration-200 hover:border-signal hover:bg-signal hover:text-white"
+              className="inline-flex min-h-[40px] items-center px-2 font-mono text-[11px] font-medium tracking-[0.16em] text-neutral-400 transition-colors duration-200 hover:text-signal"
             >
               DOCS
             </button>
