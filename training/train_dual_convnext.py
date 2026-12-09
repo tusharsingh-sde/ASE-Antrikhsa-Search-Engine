@@ -20,10 +20,10 @@ import faiss
 import numpy as np
 import timm
 import torch
-import torch.nn as nn
 import torch.nn.functional as F
 import torchvision.transforms.functional as TF
 from PIL import Image
+from torch import nn
 from torch.utils.data import DataLoader, Dataset
 
 ARCH = "convnext_tiny.fb_in22k_ft_in1k"
@@ -155,7 +155,7 @@ class DualSAROpticalDataset(Dataset):
 
             w, h = sar.size
             scale = random.uniform(0.75, 1.0)
-            crop_h, crop_w = int(round(h * scale)), int(round(w * scale))
+            crop_h, crop_w = round(h * scale), round(w * scale)
             top = random.randint(0, h - crop_h)
             left = random.randint(0, w - crop_w)
             sar = TF.resized_crop(
