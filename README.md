@@ -140,7 +140,6 @@ ASE/
 │   ├── semantic_opt_*.npy          # (git-ignored) Normalized RemoteCLIP Optical index
 │   └── struct_*.npy                # (git-ignored) Normalized Dual-ConvNeXt SAR/OPT indexes
 ├── scripts/
-│   ├── prepare_v2_data.py          # Generates metadata.json & normalized semantic index
 │   ├── eval_baseline.py            # Zero-shot L2 vs Cosine retrieval benchmark script
 │   ├── split.py                    # Splits stitched Kaggle 2:1 SAR|OPT images
 │   └── smoke_test.py               # End-to-end 6-point API & static gallery verification
@@ -176,7 +175,6 @@ Large binary artifacts are excluded from Git:
 If starting from raw stitched 2:1 Kaggle images, split them first:
 ```bash
 python scripts/split.py
-python scripts/prepare_v2_data.py
 ```
 
 ### 3. Run the FastAPI Server
