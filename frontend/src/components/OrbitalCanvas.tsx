@@ -403,7 +403,6 @@ function OrbitalScene({ isMobile }: { isMobile: boolean }) {
   const earthMesh = useRef<THREE.Mesh>(null);
   const cloudMesh = useRef<THREE.Mesh>(null);
   const satGroup = useRef<THREE.Group>(null);
-  const pointer = useRef({ x: 0, y: 0 });
 
   const solarTex = useMemo(() => createSolarWingTexture(), []);
   const kaptonBump = useMemo(() => createKaptonBumpTexture(), []);
@@ -585,16 +584,6 @@ function OrbitalScene({ isMobile }: { isMobile: boolean }) {
     };
   }, [orbitLine, beamGeo, beamEdges]);
 
-  useEffect(() => {
-    if (isMobile) return;
-    const onMove = (e: PointerEvent) => {
-      pointer.current.x = (e.clientX / window.innerWidth) * 2 - 1;
-      pointer.current.y = (e.clientY / window.innerHeight) * 2 - 1;
-    };
-    window.addEventListener("pointermove", onMove, { passive: true });
-    return () => window.removeEventListener("pointermove", onMove);
-  }, [isMobile]);
-
   const scratch = useMemo(
     () => ({
       satDir: new THREE.Vector3(),
@@ -762,21 +751,6 @@ function OrbitalScene({ isMobile }: { isMobile: boolean }) {
         .copy(scratch.B)
         .applyQuaternion(scratch.invQuat)
         .normalize();
-    }
-
-    if (systemGroup.current) {
-      const targetRotY = isMobile ? Math.sin(t * 0.14) * 0.03 : pointer.current.x * 0.075;
-      const targetRotX = isMobile ? 0 : pointer.current.y * 0.04;
-      systemGroup.current.rotation.y = THREE.MathUtils.lerp(
-        systemGroup.current.rotation.y,
-        targetRotY,
-        0.045
-      );
-      systemGroup.current.rotation.x = THREE.MathUtils.lerp(
-        systemGroup.current.rotation.x,
-        targetRotX,
-        0.045
-      );
     }
   });
 
@@ -961,10 +935,7 @@ export function OrbitalCanvas() {
   }, []);
 
   return (
-    <div
-      className={`absolute inset-0 z-0 ${isMobile ? "pointer-events-none" : ""}`}
-      aria-hidden="true"
-    >
+    <div className="pointer-events-none absolute inset-0 z-0" aria-hidden="true">
       <Canvas
         dpr={isMobile ? [1, 1.5] : [1, 2]}
         camera={{ position: [0, 0, isMobile ? 10.6 : 8.7], fov: isMobile ? 42 : 38 }}
