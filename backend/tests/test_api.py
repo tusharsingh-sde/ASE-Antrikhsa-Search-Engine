@@ -260,3 +260,42 @@ def test_filtered_gt_rank_respects_subset_and_bounds(client):
     excluded_body = excluded.json()
     assert excluded_body["total_candidates"] == 1370
     assert excluded_body["ground_truth_rank"] is None
+
+
+def test_client_ip_uses_forwarded_header():
+    from starlette.requests import Request
+
+    from app.main import _client_ip
+
+    req_fwd = Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": "/api/health",
+            "headers": [(b"x-forwarded-for", b"203.0.113.42, 10.0.0.5")],
+            "client": ("10.0.0.1", 12345),
+        }
+    )
+    assert _client_ip(req_fwd) == "203.0.113.42"
+
+    req_blank = Request(
+        {
+            "type": "http",
+            "method": "GET",
+            "path": "/api/health",
+            "headers": [(b"x-forwarded-for", b"   ")],
+            "client": ("198.51.100.9", 12345),
+        }
+    )
+    assert _client_ip(req_blank) == "198.51.100.9"
+
+
+def test_gallery_base_url_override(client, monkeypatch):
+    from app.config import settings
+
+    monkeypatch.setattr(settings, "GALLERY_BASE_URL", "https://cdn.example.com/gallery/")
+    resp = client.get("/api/samples?split=val&count=1")
+    assert resp.status_code == 200
+    sample = resp.json()["samples"][0]
+    assert sample["sar_url"] == f"https://cdn.example.com/gallery/{sample['sar_file']}"
+    assert sample["opt_url"] == f"https://cdn.example.com/gallery/{sample['opt_file']}"
